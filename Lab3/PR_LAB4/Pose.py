@@ -224,9 +224,15 @@ class Pose3D(Pose):
         :param BxC: 2nd pose
         :returns: Evaluation of the :math:`J_{1\\oplus}` Jacobian of the pose compounding operation with respect to the first pose (eq. :eq:`eq-J1oplus3dof`)
         """
-        # TODO: To be completed by the student
+        theta_B = AxB[2, 0]
+        xC, yC = BxC[0, 0], BxC[1, 0]
 
-        return J1
+        # Columnas: cambios en x, y y orientación de la primera pose.
+        return np.array([
+            [1.0, 0.0, -xC * sin(theta_B) - yC * cos(theta_B)],
+            [0.0, 1.0,  xC * cos(theta_B) - yC * sin(theta_B)],
+            [0.0, 0.0, 1.0]
+        ])
 
     def J_2oplus(AxB):
         """
@@ -245,9 +251,14 @@ class Pose3D(Pose):
 
         :returns: Evaluation of the :math:`J_{2\\oplus}` Jacobian of the pose compounding operation with respect to the second pose (eq. :eq:`eq-J2oplus3dof`)
         """
-        # TODO: To be completed by the student
+        theta_B = AxB[2, 0]
 
-        return J2
+        # Rota los cambios de traslación locales a los ejes de la primera pose.
+        return np.array([
+            [cos(theta_B), -sin(theta_B), 0.0],
+            [sin(theta_B),  cos(theta_B), 0.0],
+            [0.0, 0.0, 1.0]
+        ])
 
     def ominus(AxB):
         """
