@@ -106,16 +106,8 @@ class EKF(GaussianFilter):
         self.nz = zk.shape[0];  # store dimensionality of the observation
         self.Rk = Rk  # store the observation and noise covariance for logging
 
-        # KF equations begin here
-
-        measurement_covariance = Vk @ self.Rk @ Vk.T
-        Sk = Hk @ self.Pk_bar @ Hk.T + measurement_covariance
-        # Resolver el sistema evita construir explícitamente la inversa de Sk.
-        Kk = np.linalg.solve(Sk, (self.Pk_bar @ Hk.T).T).T
+        Kk = self.Pk_bar @ Hk.T @ np.linalg.inv(Hk @ self.Pk_bar @ Hk.T + Vk @ self.Rk @ Vk.T)
         self.xk = self.xk_bar + Kk @ (self.zk - self.h(self.xk_bar))
-        
-        I_KH = np.eye(self.Pk_bar.shape[0]) - Kk @ Hk
-        # Forma de Joseph: incluye también la incertidumbre de la medida.
-        self.Pk = I_KH @ self.Pk_bar @ I_KH.T + Kk @ measurement_covariance @ Kk.T
+        self.Pk = (np.eye(self.Pk_bar.shape[0]) - Kk @ Hk) @ self.Pk_bar
 
         return self.xk, self.Pk

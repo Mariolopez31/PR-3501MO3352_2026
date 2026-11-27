@@ -84,7 +84,7 @@ class GFLocalization(Localization,GaussianFilter):
         uk, Qk = self.GetInput()
         xk_bar, Pk_bar = self.Prediction(uk, Qk, xk_1, Pk_1)
         zk, Rk, Hk, Vk = self.GetMeasurements()
-        if zk is None:  # Sin observación, la predicción es la estimación final.
+        if zk is None:
             xk, Pk = xk_bar, Pk_bar
         else:
             xk, Pk = self.Update(zk, Rk, xk_bar, Pk_bar, Hk, Vk)

@@ -37,41 +37,32 @@ class EKF_3DOFDifferentialDriveInputDisplacement(GFLocalization, DR_3DOFDifferen
         self.dt = robot.dt
 
     def f(self, xk_1, uk):
-        # TODO: Ok, falta revisar si codigo mejorable menos chat pero cuadra
-        metres_per_pulse = 2 * np.pi * self.wheelRadius / self.robot.pulse_x_wheelTurns
-        d_left, d_right = (uk * metres_per_pulse).flatten()
-        distance = (d_left + d_right) / 2
-        turn = (d_right - d_left) / self.wheelBase
-        displacement = Pose3D(np.array([[distance], [0.0], [turn]]))
-        return Pose3D(xk_1).oplus(displacement)
+        # La pose anterior se compone con el desplazamiento medido.
+        return Pose3D(xk_1).oplus(uk)
 
     def Jfx(self, xk_1):
-        # TODO: REVISAR. p55??
-        # Sensibilidad de la predicción frente a la pose anterior.
-        scale = 2 * np.pi * self.wheelRadius / self.robot.pulse_x_wheelTurns
-        distance = scale * (self.uk[0, 0] + self.uk[1, 0]) / 2
-        turn = scale * (self.uk[1, 0] - self.uk[0, 0]) / self.wheelBase
-        displacement = Pose3D(np.array([[distance], [0.0], [turn]]))
-        return Pose3D(xk_1).J_1oplus(displacement)
+        # Derivada respecto a la pose anterior; usa el desplazamiento guardado en Prediction.
+        return Pose3D(xk_1).J_1oplus(self.uk)
 
     def Jfw(self, xk_1):
-        # Regla de la cadena: pulsos -> desplazamiento local -> pose global.
-        # J_2oplus es 3x3; la conversión es 3x2. Wk será 3x2 porque Qk es 2x2.
-        scale = 2 * np.pi * self.wheelRadius / self.robot.pulse_x_wheelTurns
-        encoder_to_displacement = scale * np.array([
-            [0.5, 0.5],
-            [0.0, 0.0],
-            [-1 / self.wheelBase, 1 / self.wheelBase]
-        ])
-        return Pose3D(xk_1).J_2oplus() @ encoder_to_displacement
+        # El ruido se suma al desplazamiento; J_2oplus lo gira a ejes del mundo.
+        return Pose3D(xk_1).J_2oplus()
 
     def h(self, xk):
         # La brújula observa solo la orientación.
         return xk[2:3, :]
 
     def GetInput(self):
-        # Qk es la covarianza del ruido de los pulsos izquierdo y derecho.
-        return self.robot.ReadEncoders()
+        zsk, Re = self.robot.ReadEncoders()  # pulsos [nL, nR] y su covarianza
+        k = 2 * np.pi * self.wheelRadius / self.robot.pulse_x_wheelTurns  # metros por pulso
+        w = self.wheelBase
+        # Conversión lineal pulsos -> desplazamiento [d, 0, dpsi] en ejes del robot.
+        J_enc = k * np.array([[0.5, 0.5],
+                              [0.0, 0.0],
+                              [-1 / w, 1 / w]])
+        uk = J_enc @ zsk
+        Qk = J_enc @ Re @ J_enc.T  # covarianza del desplazamiento
+        return uk, Qk
 
     def GetMeasurements(self):
         # El contador del robot ya se ha incrementado en fs(); el primer paso es k=1.
