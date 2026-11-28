@@ -1,0 +1,25 @@
+{
+  "steps": 5000,
+  "seed": 4,
+  "identical_sensor_replay": true,
+  "results": [
+    {
+      "period": 5001,
+      "updates": 0,
+      "position_rmse_m": 8.308845702906947,
+      "yaw_rmse_deg": 13.934916017047827
+    },
+    {
+      "period": 1,
+      "updates": 5000,
+      "position_rmse_m": 0.235753333030933,
+      "yaw_rmse_deg": 1.5724358829642793
+    },
+    {
+      "period": 100,
+      "updates": 50,
+      "position_rmse_m": 1.5690243784454174,
+      "yaw_rmse_deg": 5.371984644928987
+    }
+  ]
+}

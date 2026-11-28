@@ -20,7 +20,7 @@ class EKF(GaussianFilter):
 
         :param xk_1: previous mean state vector
         :param uk: input vector
-        :return xk_bar, Pk_bar: predicted mean state vector and its covariance matrix
+        :return xk_bar: predicted mean state vector
         """
         pass
 
@@ -80,7 +80,10 @@ class EKF(GaussianFilter):
         self.xk_bar = self.f(self.xk_1, self.uk)
         Ak = self.Jfx(self.xk_1)
         Wk = self.Jfw(self.xk_1)
-        self.Pk_bar = Ak @ self.Pk_1 @ Ak.T + Wk @ self.Qk @ Wk.T
+        self.Pk_bar = (
+            Ak @ self.Pk_1 @ Ak.T
+            + Wk @ self.Qk @ Wk.T
+        )
 
         return self.xk_bar, self.Pk_bar
 
@@ -103,12 +106,8 @@ class EKF(GaussianFilter):
         self.nz = zk.shape[0];  # store dimensionality of the observation
         self.Rk = Rk  # store the observation and noise covariance for logging
 
-        # KF equations begin here
-
-        # TODO: Implemented. We still need to understand the jacobian.
         Kk = self.Pk_bar @ Hk.T @ np.linalg.inv(Hk @ self.Pk_bar @ Hk.T + Vk @ self.Rk @ Vk.T)
         self.xk = self.xk_bar + Kk @ (self.zk - self.h(self.xk_bar))
-        
-        self.Pk = (np.eye(self.Pk_bar.shape[0]) - Kk @ Hk) @ self.Pk_bar @ (np.eye(self.Pk_bar.shape[0]) - Kk @ Hk).T
+        self.Pk = (np.eye(self.Pk_bar.shape[0]) - Kk @ Hk) @ self.Pk_bar
 
         return self.xk, self.Pk

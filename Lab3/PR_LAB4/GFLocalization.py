@@ -81,11 +81,16 @@ class GFLocalization(Localization,GaussianFilter):
         :return xk, Pk: updated state vector and covariance matrix
         """
 
-        # TODO: Done
         uk, Qk = self.GetInput()
         xk_bar, Pk_bar = self.Prediction(uk, Qk, xk_1, Pk_1)
         zk, Rk, Hk, Vk = self.GetMeasurements()
-        xk, Pk = self.Update(zk, Rk, xk_bar, Pk_bar, Hk, Vk)
+        if zk is None:
+            xk, Pk = xk_bar, Pk_bar
+        else:
+            xk, Pk = self.Update(zk, Rk, xk_bar, Pk_bar, Hk, Vk)
+        self.xk, self.Pk = xk, Pk
+        self.PlotUncertainty(xk, Pk)
+        self.Log(self.robot.xsk, xk, Pk, xk_bar, zk)
         return xk, Pk
 
     def LocalizationLoop(self, x0, P0, usk):
@@ -114,22 +119,26 @@ class GFLocalization(Localization,GaussianFilter):
 
     def Log(self, xsk, xk, Pk, xk_bar, zk):
 
-        xk_dim = len(xk_bar)
-        xk_bar_dim = len(xk_bar)
-
         # initialize the log arrays if they don't exist
         if not hasattr(self, 'log_x'): self.log_x = np.zeros((xk.shape[0], self.kSteps))
         if not hasattr(self, 'log_xs'): self.log_xs = np.zeros((xsk.shape[0], self.kSteps))
-        # if not hasattr(self, 'log_z'): self.log_z = np.zeros((zk.shape[0], self.kSteps))
         if not hasattr(self, 'log_x_bar'): self.log_x_bar = np.zeros((xk_bar.shape[0], self.kSteps))
         if not hasattr(self, 'log_sigma'): self.log_sigma = np.zeros((xk.shape[0], self.kSteps))
+        if not hasattr(self, 'log_P'): self.log_P = np.zeros((xk.shape[0], xk.shape[0], self.kSteps))
+        if not hasattr(self, 'log_updated'): self.log_updated = np.zeros(self.kSteps, dtype=bool)
 
         self.log_xs[0:xsk.shape[0], self.k] = xsk.T
         self.log_x[0:xk.shape[0], self.k] = xk.T
         self.log_sigma[0:xk.shape[0], self.k] = np.sqrt(np.diag(Pk)).T
         self.log_x_bar[0:xk_bar.shape[0], self.k] = xk_bar.T
-        # self.log_z[0:self.zk.shape[0], self.k] = zk.T
-        self.k += 1
+        self.log_P[:, :, self.k] = Pk
+        self.log_updated[self.k] = zk is not None
+        if zk is not None:
+            # NaN diferencia una medida ausente de una medida igual a cero.
+            if not hasattr(self, 'log_z'):
+                self.log_z = np.full((zk.shape[0], self.kSteps), np.nan)
+            self.log_z[:, self.k] = zk[:, 0]
+        # LocalizationLoop controla self.k; registrar no debe avanzar el reloj.
 
     def PlotState(self):
         '''Plot the results of the localization
@@ -142,7 +151,7 @@ class GFLocalization(Localization,GaussianFilter):
         fig.tight_layout(rect=[0, 0.03, 1, 0.95])
 
         for s in range(self.log_x.shape[0]):  # for each estimated state
-            axs[s, 0].set_title('x_'+str(s), fontstyle='italic')
+            axs[s, 0].set_title(self.index[s].state, fontstyle='italic')
             #axs[s, 0].plot(self.log_x_bar[s, 0:self.kSteps], ls='-', c='orange')
             axs[s, 0].plot(self.log_x[s, 0:self.kSteps], ls='-', c='blue')
             axs[s, 0].plot(
@@ -162,13 +171,15 @@ class GFLocalization(Localization,GaussianFilter):
                 axs[s, 1].set_title('error', fontstyle='italic')
                 e = self.log_xs[self.index[s].simulation, 0:self.kSteps] - self.log_x[s,
                                                                            0:self.kSteps]  # error = simulated - estimated
+                if self.index[s].state == 'yaw':
+                    e = (e + np.pi) % (2 * np.pi) - np.pi
                 axs[s, 1].plot(e, ls='-', c='blue')
                 axs[s, 1].plot(+3 * self.log_sigma[s, 0:self.kSteps], ls='-', c='green')
                 axs[s, 1].plot(-3 * self.log_sigma[s, 0:self.kSteps], ls='-', c='green')
 
                 axs[s, 2].set_title('error histogram', fontstyle='italic')
                 axs[s, 2].hist(e, density=True, facecolor='b', alpha=0.75)
-                min_ylim, max_ylim = plt.ylim()
+                min_ylim, max_ylim = axs[s, 2].get_ylim()
                 e_mean = e.mean()
                 axs[s, 2].axvline(e_mean, color='k', linestyle='dashed', linewidth=1)
                 axs[s, 2].text(e_mean * 1.1, max_ylim * 0.9, 'Mean: {:.2f}'.format(e_mean))
