@@ -51,9 +51,8 @@ class MapFeature:
         :param v: vector in the storage representation
         :return: vector in the observation representation
         """
-        # TODO: To be implemented by the student
-
-        return Observation_representation
+        # TODO - Done: Default storage-to-observation conversion (identity)
+        return v
 
     def o2s(self, v):
         """
@@ -64,8 +63,8 @@ class MapFeature:
         :param v: vector in the observation representation
         :return: vector in the storage representation
         """
-        # TODO: To be implemented by the student
-        return Storage_representation
+        # TODO - Done: Default observation-to-storage conversion (identity)
+        return v
 
     def J_s2o(self, v):
         """
@@ -76,9 +75,8 @@ class MapFeature:
         :param v: vector in the storage representation
         :return: Jacobian of the conversion function from the storage representation to the observation representation
         """
-        # TODO: To be implemented by the student
-
-        return J
+        # TODO - Done: Default Jacobian of s2o (identity matrix)
+        return np.eye(v.shape[0])
 
     def J_o2s(self, v):
         """
@@ -89,8 +87,8 @@ class MapFeature:
         :param v: vector in the observation representation
         :return: Jacobian of the conversion function from the observation representation to the storage representation
         """
-        # TODO: To be implemented by the student
-        return J
+        # TODO - Done: Default Jacobian of o2s (identity matrix)
+        return np.eye(v.shape[0])
 
     def hf(self, xk):  # Observation function for al zf observations
         """
@@ -241,7 +239,9 @@ class MapFeature:
         :return: mean feature pose in the N-Frame :math:`^Nx_{F_j}`
         """
 
-        # TODO: To be implemented by the student
+        # TODO - Done: Inverse sensor model NxB boxplus o2s(BxFj)
+        NxB = self.GetRobotPose(xk)
+        NxFj = NxB.boxplus(self.Feature(self.o2s(BxFj)))
         return NxFj
 
     def Jgx(self, xk, BxFj):  # Jacobian wrt xk of the inverse sensor model for a single feature observation
@@ -261,8 +261,10 @@ class MapFeature:
         :return: Jacobian of the inverse observation model :meth:`g` with respect to the state vector (eq. :eq:`eq-Jgx`)
         """
 
-        # TODO: To be implemented by the student
-        return J
+        # TODO - Done: Jacobian of inverse sensor model wrt state xk
+        NxB = self.GetRobotPose(xk)
+        F = np.eye(self.xBpose_dim, xk.shape[0])
+        return NxB.J_1boxplus(self.Feature(self.o2s(BxFj))) @ F
 
     def Jgv(self, xk, BxFj):
         """
@@ -277,8 +279,9 @@ class MapFeature:
         :param BxFj: feature observation in the B-Frame :math:`^Bx_{F_j}`
         :return: Jacobian of the inverse observation model :meth:`g` with respect to the observation noise :math:`J_{gv}` (see eq. :eq:`eq-Jgv`).
         """
-        # TODO: To be implemented by the student
-        return J
+        # TODO - Done: Jacobian of inverse sensor model wrt observation noise
+        NxB = self.GetRobotPose(xk)
+        return NxB.J_2boxplus(self.Feature(self.o2s(BxFj))) @ self.J_o2s(BxFj)
 
 
 class Cartesian2DMapFeature(MapFeature):
