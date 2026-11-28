@@ -128,8 +128,9 @@ class CartesianFeature(Feature,np.ndarray):
         :return: Feature pose in the N-Frame (:math:`^Nx_F`)
         """
 
-        # TODO: To be completed by the student
-
+        # TODO - Done: Pose-Cartesian feature compounding using F and oplus
+        F = np.eye(BxF.shape[0], NxB.shape[0])          # example: [[1, 0, 0], [0, 1, 0]] for a 2D feature (2 rows) and a 3D pose (3 columns)
+        NxF = CartesianFeature(F @ NxB.oplus(F.T @ BxF))
         return NxF
 
     def J_1boxplus(BxF, NxB):
@@ -145,9 +146,9 @@ class CartesianFeature(Feature,np.ndarray):
         :return: Jacobian matrix :math:`J_{1\\boxplus}` (eq. :eq:`eq-J1boxplus2DCartesian`) (eq. :eq:`eq-J1boxplus2DCartesian`)
         """
 
-        # TODO: To be completed by the student
-
-        return J
+        # TODO - Done: Jacobian of boxplus wrt robot pose
+        F = np.eye(BxF.shape[0], NxB.shape[0])
+        return F @ NxB.J_1oplus(F.T @ BxF)
 
     def J_2boxplus(BxF, NxB):
         """
@@ -162,9 +163,9 @@ class CartesianFeature(Feature,np.ndarray):
         :return: Jacobian matrix :math:`J_{1\\boxplus}` (eq. :eq:`eq-J2boxplus2DCartesian`)
         """
 
-        # TODO: To be completed by the student
-
-        return J
+        # TODO - Done: Jacobian of boxplus wrt feature position
+        F = np.eye(BxF.shape[0], NxB.shape[0])
+        return F @ NxB.J_2oplus() @ F.T
 
     def ToCartesian(self):
         """

@@ -304,6 +304,13 @@ class Pose3D(Pose):
 
         :returns: Evaluation of the :math:`J_{\\ominus}` Jacobian of the inverse pose compounding operation with respect to the pose (eq. :eq:`eq-Jominus3dof`)
         """
-        # TODO: To be completed by the student
+        # TODO - Done: Jacobian of inverse pose compounding (Pose3D)
+        xB = AxB[0, 0]
+        yB = AxB[1, 0]
+        theta_B = AxB[2, 0]
 
-        return J
+        return np.array([
+            [-cos(theta_B), -sin(theta_B),  xB * sin(theta_B) - yB * cos(theta_B)],
+            [ sin(theta_B), -cos(theta_B),  xB * cos(theta_B) + yB * sin(theta_B)],
+            [ 0.0,           0.0,          -1.0]
+        ])
