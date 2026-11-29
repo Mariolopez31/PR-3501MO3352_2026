@@ -1,7 +1,9 @@
 from SimulatedRobot import *
 from IndexStruct import *
 from Pose import *
+from Feature import CartesianFeature
 import scipy
+import scipy.linalg
 from roboticstoolbox.mobile.Animations import *
 import numpy as np
 
@@ -73,6 +75,7 @@ class DifferentialDriveSimulatedRobot(SimulatedRobot):
 
         self.xy_feature_reading_frequency = 50  # frequency of XY feature readings
         self.xy_max_range = 50  # maximum XY range, used to simulate the field of view
+        self.Rfc = np.diag(np.array([0.5 ** 2, 1.0 ** 2]))  # covariance of simulated XY feature noise (slide 82)
 
         self.yaw_reading_frequency = 1  # frequency of Yasw readings
         self.v_yaw_std = np.deg2rad(5)  # std deviation of simulated heading noise
@@ -198,6 +201,31 @@ class DifferentialDriveSimulatedRobot(SimulatedRobot):
         R_yaw = self.v_yaw_std**2
 
         return yaw_measured, R_yaw
+
+    def ReadCartesian2DFeature(self):
+        """ Simulates the reading of 2D Cartesian features in the B-Frame within xy_max_range.
+
+        :return zsk, Rsk: stacked (2*n, 1) feature observations in B-Frame and (2*n, 2*n)
+            block-diagonal noise covariance, or (None, None) if no reading is available.
+        """
+        # TODO - Done: 2D Cartesian feature sensor simulation (missing in PR_LAB4 starter repo)
+        if self.xy_feature_reading_frequency <= 0 or self.k % self.xy_feature_reading_frequency != 0:
+            return None, None
+
+        NxB = Pose3D(self.xsk[0:3])
+        BxN = NxB.ominus()
+        z_list = []
+        R_list = []
+        for NxFj in self.M:
+            BxFj = BxN.boxplus(CartesianFeature(NxFj))
+            if np.linalg.norm(BxFj) <= self.xy_max_range:
+                noise = np.random.multivariate_normal(np.zeros(2), self.Rfc).reshape(2, 1)
+                z_list.append(np.asarray(BxFj) + noise)
+                R_list.append(self.Rfc)
+
+        if not z_list:
+            return None, None
+        return np.vstack(z_list), scipy.linalg.block_diag(*R_list)
 
     def PlotRobot(self):
         """ Updates the plot of the robot at the current pose """
