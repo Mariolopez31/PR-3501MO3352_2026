@@ -66,6 +66,28 @@
 }
 \lstset{style=pythonstyle}
 
+% Wrap long inline code identifiers (\texttt{...}) cleanly without overflowing margins
+\emergencystretch=3em
+\ExplSyntaxOn
+\cs_new_protected:Npn \__code_dunder: { \textunderscore\textunderscore }
+\cs_new_protected:Npn \__code_us:     { \textunderscore\discretionary{}{}{} }
+\cs_new_protected:Npn \__code_break:  { \discretionary{-}{}{} }
+\DeclareRobustCommand{\texttt}[1]{%
+    \begingroup
+    \ttfamily\small
+    \tl_set:Nn \l_tmpa_tl {#1}%
+    \regex_replace_all:nnN { ([a-z][a-z]+)([A-Z]) } { \1 \c{__code_break:} \2 } \l_tmpa_tl
+    \regex_replace_all:nnN { ([A-Z0-9])([A-Z][a-z]) } { \1 \c{__code_break:} \2 } \l_tmpa_tl
+    \tl_replace_all:Nnn \l_tmpa_tl { \_ \_ } { \__code_dunder: }%
+    \tl_replace_all:Nnn \l_tmpa_tl { \_ } { \__code_us: }%
+    \tl_replace_all:Nnn \l_tmpa_tl { . } { .\discretionary{}{}{} }%
+    \tl_replace_all:Nnn \l_tmpa_tl { / } { /\discretionary{}{}{} }%
+    \tl_use:N \l_tmpa_tl
+    \endgroup
+}
+\ExplSyntaxOff
+\pdfstringdefDisableCommands{\def\texttt#1{#1}}
+
 \newcommand{\R}{\mathbb{R}}
 \newcommand{\opluspose}{\mathbin{\oplus}}
 \newcommand{\ominuspose}{\mathbin{\ominus}}
@@ -555,9 +577,8 @@ initialize new landmarks in the map.
 \texttt{Cartesian2DMapFeature} inherits the conversions and models above,
 overriding only \texttt{GetFeatures} to call
 \texttt{ReadCartesian2DFeature} on the simulated robot~\cite[p.~36]{slidesMBL}.
-Every 50 steps (\texttt{xy\_feature\_reading\_frequency} $=50$),
-\texttt{ReadCartesian2DFeature} projects all map landmarks within the 50~m
-range (\texttt{xy\_max\_range} $=50$) into frame $B$ via
+Every 50 steps (\texttt{xy\_feature\_reading\_frequency}), it projects all map
+landmarks within 50~m (\texttt{xy\_max\_range}) into frame $B$ via
 $(\ominus{}^N\x_B)\boxplus{}^N\x_{F_j}$ and adds zero-mean Gaussian noise with
 $R_{fc}=\operatorname{diag}(0.5^2,1.0^2)~\text{m}^2$~\cite[p.~82]{slidesMBL}.
 It returns the stacked 2D positions and a block-diagonal covariance matrix (since
