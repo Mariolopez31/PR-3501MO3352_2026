@@ -148,7 +148,12 @@ class MapFeature:
         :return: Jacobian of the observation function :meth:`hf` with respect ro the robot pose :math:`J_{hfx}=\\frac{\\partial h_f(\\bar{x}_k,v_{f_k})}{\\bar{x}_k}`
         """
 
-        # TODO: To be implemented by the student
+        # TODO - Done: Stacked observation Jacobians wrt state xk for paired features in self.H
+        J = np.zeros((0, xk.shape[0]))
+        for i in range(len(self.H)):
+            Fj = self.H[i]
+            if Fj is not None:  # paired observation (not spurious)
+                J = np.vstack((J, self.Jhfjx(xk, Fj)))
 
         return J
 
@@ -174,8 +179,14 @@ class MapFeature:
         :param xk: state vector mean :math:`\\hat x_k`.
         :return: Jacobian of the observation function :meth:`hf` with respect ro the observation noise :math:`v_k` :math:`J_{hfv}=I_{n_{zf}\\times n_{zf}}`
         """
-        # TODO: To be implemented by the student
-        return J
+        # TODO - Done: Observation noise Jacobian for paired features (additive noise -> I)
+        n_paired = 0
+        for i in range(len(self.H)):
+            if self.H[i] is not None:
+                n_paired += 1
+
+        Vk = np.eye(n_paired * self.zfi_dim)
+        return Vk
 
     def hfj(self, xk_bar, Fj):  # Observation function for zf_i and x_Fj
         """
@@ -225,8 +236,18 @@ class MapFeature:
         :return: Jacobian matrix defined in eq. :eq:`eq-Jhfjx`
         """
         # J_hfjx = J_s2o @ J_1[+] * J_(-)
-        # TODO: To be implemented by the student
-        return J
+        # TODO - Done: Jacobian of single-feature observation wrt state xk
+        NxB = self.GetRobotPose(xk)
+        BxN = NxB.ominus()
+        NxFj = self.M[Fj]
+        BxFj = BxN.boxplus(NxFj)
+
+        J_s2o = self.J_s2o(BxFj)
+        J_1boxplus = BxN.J_1boxplus(NxFj)
+        J_ominus = NxB.J_ominus()
+
+        Hk = J_s2o @ J_1boxplus @ J_ominus
+        return Hk
 
     def g(self, xk, BxFj):  # xBp [+] (BxFj + vk)
         """
@@ -249,7 +270,11 @@ class MapFeature:
 
         # TODO - Done: Inverse sensor model NxB boxplus o2s(BxFj)
         NxB = self.GetRobotPose(xk)
-        NxFj = NxB.boxplus(self.Feature(self.o2s(BxFj)))
+        # Convert representation; the feature is still in the robot frame B.
+        BxFj_storage = self.Feature(self.o2s(BxFj))
+
+        # Change frame: robot pose + relative feature = feature in world frame N.
+        NxFj = NxB.boxplus(BxFj_storage)
         return NxFj
 
     def Jgx(self, xk, BxFj):  # Jacobian wrt xk of the inverse sensor model for a single feature observation
@@ -271,8 +296,12 @@ class MapFeature:
 
         # TODO - Done: Jacobian of inverse sensor model wrt state xk
         NxB = self.GetRobotPose(xk)
-        F = np.eye(self.xBpose_dim, xk.shape[0])
-        return NxB.J_1boxplus(self.Feature(self.o2s(BxFj))) @ F
+        BxFj_storage = self.Feature(self.o2s(BxFj))
+
+        Jp = NxB.J_1boxplus(BxFj_storage)
+        Jnp = np.zeros((Jp.shape[0], xk.shape[0] - self.xBpose_dim))
+        
+        return np.hstack((Jp, Jnp))
 
     def Jgv(self, xk, BxFj):
         """
@@ -289,8 +318,13 @@ class MapFeature:
         """
         # TODO - Done: Jacobian of inverse sensor model wrt observation noise
         NxB = self.GetRobotPose(xk)
-        return NxB.J_2boxplus(self.Feature(self.o2s(BxFj))) @ self.J_o2s(BxFj)
+        BxFj_storage = self.Feature(self.o2s(BxFj))
 
+        J_2boxplus = NxB.J_2boxplus(BxFj_storage)
+        J_o2s = self.J_o2s(BxFj)
+        
+        J = J_2boxplus @ J_o2s
+        return J
 
 class Cartesian2DMapFeature(MapFeature):
     """
