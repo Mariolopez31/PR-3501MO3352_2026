@@ -82,55 +82,56 @@
 \date{November 2026}
 \maketitle
 
-% TODO: ampliar el abstract cuando esten las Partes II y III.
+% TODO: ampliar el abstract con los resultados de la Parte III.
 \begin{abstract}
-In Part I we extend the dead reckoning of Labs 1 and 2 with an Extended
-Kalman Filter (EKF). Wheel encoders provide the displacement for prediction,
-and a compass corrects the heading. We compare no compass updates, one
-reading at every step and one every 10~s. Compass updates keep the heading
-error bounded and reduce position drift, even though they do not measure
-position directly.
+In Part~I we extend the dead-reckoning estimator to an Extended Kalman Filter
+(EKF) driven by wheel-encoder displacements and compass heading updates.
+Comparing runs with no compass, updates at every step, and updates every 10~s
+shows that even periodic heading corrections bound the orientation error and
+keep position drift low over long trajectories. Part~II implements the
+geometry, observation models, and 2D feature reading interface needed for data
+association and landmark updates in Part~III.
 \end{abstract}
 
 \section{Introduction}
 
-In Labs 1 and 2 the robot pose was obtained by integrating the encoder
-readings. That estimate drifts and does not track its uncertainty.
-Lab 3 adds a probabilistic estimator. Part I, the subject of this report so
-far, adds a compass to the odometry; Parts II and III will use a map of
-point features.
+Pure dead reckoning integrates wheel encoder readings without tracking how
+uncertain the pose becomes, and any heading mistake steers every future
+displacement along the wrong direction. To address both limitations, Part~I
+introduces an Extended Kalman Filter (EKF) that pairs wheel-encoder prediction
+with compass measurements. Part~II then adds the reference-frame transforms,
+Jacobians, and observation models for 2D Cartesian point features so Part~III
+can bring in data association and map-based updates.
 
-The EKF represents the pose by a Gaussian with mean $\hat{\x}_k$ and
-covariance $P_k$. It predicts these quantities from
-the motion and corrects them using new measurements, following the Bayes
-filter~\cite[pp.~1--3, 13]{slidesGF}. Our motion model contains the sine and cosine
-of the heading, so the EKF uses a local linear approximation to propagate
-the covariance.
-The diagonal of $P_k$ contains the variances of the pose components; the
-other entries describe their correlations. We use a bar for the prediction
-before an update and a hat for the corrected estimate.
+The EKF models the robot pose as a Gaussian with mean $\hat{\x}_k$ and
+covariance matrix $P_k$, alternating between motion prediction and sensor
+updates~\cite[pp.~1--3, 13]{slidesGF}. Because differential-drive kinematics
+involve the sine and cosine of the heading, the filter linearizes the models
+locally around the current estimate to propagate covariance. Throughout the
+report, a bar ($\bar{\x}_k$, $\bar{P}_k$) denotes a predicted quantity before
+measurement correction, and a hat ($\hat{\x}_k$, $P_k$) denotes the updated
+estimate; the diagonal entries of $P_k$ store component variances while
+off-diagonal terms capture cross-correlations.
 
-\subsection{Software structure}
+\section{Part I: EKF Localization with Compass Updates}
+\label{sec:part1}
 
-The estimator separates the filter equations from the robot models
-(\cref{fig:classes})~\cite[pp.~57--61]{slidesGF}:
-\begin{itemize}[nosep]
-    \item \texttt{Localization} and \texttt{GaussianFilter} only define the
-    interface: a localization method has a robot and a loop, and a Gaussian
-    filter has a mean, a covariance, a prediction and an update.
-    \item \texttt{GFLocalization} fixes the order of the steps of one filter
-    iteration, without knowing which filter or which robot is used.
-    \item \texttt{EKF} implements the prediction and update equations, without
-    knowing the robot. It calls the motion model $f$, the observation model
-    $h$ and their Jacobians.
-    \item \texttt{EKF\_3DOFDifferentialDriveInputDisplacement} describes this
-    robot and its sensors: it provides $f$, $h$, the Jacobians, the input and
-    the measurements.
-\end{itemize}
-The final class combines the loop from \texttt{GFLocalization}, the filter
-equations from \texttt{EKF} and the wheel parameters from the dead-reckoning
-constructor. We reuse the simulator and pose operations from Labs 1 and 2,
-and complete the Jacobians of $\oplus$ in \texttt{Pose.py}.
+\subsection{Software structure and filter loop}
+
+To separate the filtering math from the vehicle specifics, the code splits
+responsibilities across an inheritance hierarchy
+(\cref{fig:classes})~\cite[pp.~57--61]{slidesGF}. At the top,
+\texttt{Localization} and \texttt{GaussianFilter} define the generic
+interfaces for running a localization loop and holding a Gaussian belief.
+Below them, \texttt{GFLocalization} controls the step order in
+\texttt{Localize}, \texttt{EKF} implements the prediction and update equations,
+and \texttt{DR\_3DOFDifferentialDrive} brings in the physical wheel parameters
+through its constructor. The concrete class
+\texttt{EKF\_3DOFDifferentialDriveInputDisplacement} inherits from all three
+to supply the motion model (\texttt{f}, \texttt{Jfx}, \texttt{Jfw}), compass
+observation model (\texttt{h}), encoder preprocessing (\texttt{GetInput}), and
+compass interface (\texttt{GetMeasurements}), while \texttt{Pose.py} adds the
+analytical Jacobians of $\oplus$.
 
 \begin{figure}[H]
     \centering
@@ -143,7 +144,7 @@ and complete the Jacobians of $\oplus$ in \texttt{Pose.py}.
         \node[given] (loc) at (1,0) {Localization};
         \node[given] (gf) at (7.6,0) {GaussianFilter};
         \node[done] (gfl) at (4.1,-1.5) {GFLocalization\\\rmfamily\itshape Localize};
-        \node[done] (dr) at (0,-1.5) {DR\_3DOFDifferentialDrive\\\rmfamily\itshape Lab 2};
+        \node[done] (dr) at (0,-1.5) {DR\_3DOFDifferentialDrive\\\rmfamily\itshape Wheel parameters};
         \node[done] (ekf) at (7.6,-1.5) {EKF\\\rmfamily\itshape Prediction, Update};
         \node[done] (fin) at (3.8,-3.3)
             {EKF\_3DOFDifferentialDriveInputDisplacement\\\rmfamily\itshape GetInput, f, Jfx, Jfw, GetMeasurements, h};
@@ -156,60 +157,39 @@ and complete the Jacobians of $\oplus$ in \texttt{Pose.py}.
         \draw[arr] (fin) -- (ekf);
     \end{tikzpicture}
     \caption{Estimator classes of Part I. Arrows point to the parent class.
-    Grey: given; blue: methods completed by us (in italics).}
+    Gray: given; blue: methods completed by us (in italics).}
     \label{fig:classes}
 \end{figure}
 
-\section{Part I: EKF Localization with Compass Updates}
-\label{sec:part1}
-
-The state is the planar pose $\x_k=[x_k\;y_k\;\psi_k]^T$. The encoders measure
-the motion during each step, so their errors accumulate when integrated.
-The compass gives a heading relative to a fixed reference and allows us to
-correct the estimate.
-
-\subsection{Filter loop}
-
-At each step, \texttt{GFLocalization.LocalizationLoop} moves the simulated
-robot and calls \texttt{Localize}. We completed this method to read the
-encoders, predict the pose and covariance, and update them if a compass
-reading is available. Otherwise, the prediction is
-kept as the final estimate. The results are then logged and plotted. The
-estimate uses only sensor readings; the true pose is logged to calculate
-the errors.
-The velocity command moves the simulator. The filter gets its motion input
-from the encoders, which measure the displacement that actually occurred.
-
-\begin{lstlisting}[caption={\texttt{GFLocalization.Localize}.}]
-uk, Qk = self.GetInput()
-xk_bar, Pk_bar = self.Prediction(uk, Qk, xk_1, Pk_1)
-zk, Rk, Hk, Vk = self.GetMeasurements()
-if zk is None:
-    xk, Pk = xk_bar, Pk_bar
-else:
-    xk, Pk = self.Update(zk, Rk, xk_bar, Pk_bar, Hk, Vk)
-self.xk, self.Pk = xk, Pk
-self.PlotUncertainty(xk, Pk)
-self.Log(self.robot.xsk, xk, Pk, xk_bar, zk)
-return xk, Pk
-\end{lstlisting}
+During a run, \texttt{GFLocalization.LocalizationLoop} advances the simulator
+with the commanded velocities and invokes \texttt{Localize} at every step.
+Inside \texttt{Localize}, the filter reads the wheel displacement from
+\texttt{GetInput}, runs \texttt{Prediction} to obtain $(\bar{\x}_k,\bar{P}_k)$,
+and queries \texttt{GetMeasurements} for a compass reading. When a reading is
+available, \texttt{Update} corrects the belief; on intermediate steps without
+compass data, the prediction passes directly to the next iteration. The
+simulator's ground-truth pose is logged only to compute estimation errors
+afterward and never enters the filter.
 
 \subsection{EKF prediction and update}
 
-The \texttt{EKF} class implements the prediction and update
-equations~\cite[pp.~43--45]{slidesGF}. The prediction propagates the mean
-through the motion model and the covariance through its Jacobians $A_k$ and
-$W_k$:
+Inside \texttt{EKF}, \texttt{Prediction} propagates the state mean through the
+nonlinear motion model with zero noise and maps the previous uncertainty
+forward via first-order linearization~\cite[pp.~43--45]{slidesGF}:
 \begin{equation}
     \bar{\x}_k=f(\hat{\x}_{k-1},\uu_k,\boldsymbol{0}),\qquad
     \bar{P}_k=A_kP_{k-1}A_k^T+W_kQ_kW_k^T.
     \label{eq:prediction}
 \end{equation}
-The first covariance term carries the previous uncertainty into the new
-pose. The second adds the uncertainty from the encoder displacement.
-The observation model $h(\bar{\x}_k)$ gives the expected sensor reading.
-The difference from the actual reading $\z_k$ is the innovation, which the
-update weights with the Kalman gain:
+Here $A_k$ projects how errors in the previous pose propagate into the new
+pose, while $W_k$ transforms the input noise covariance $Q_k$ from body
+displacement coordinates into state space. Because a linear combination of
+independent Gaussians stays Gaussian with transformed covariances, this
+first-order expansion gives a closed-form prediction for $\bar{P}_k$.
+
+When a measurement $\z_k$ arrives, \texttt{Update} compares it against the
+expected reading $h(\bar{\x}_k)$ and weights the resulting innovation with the
+Kalman gain:
 \begin{equation}
 \begin{gathered}
     K_k=\bar{P}_kH_k^T\left(H_k\bar{P}_kH_k^T+V_kR_kV_k^T\right)^{-1},\\
@@ -218,81 +198,64 @@ update weights with the Kalman gain:
 \end{gathered}
     \label{eq:update}
 \end{equation}
-Here $Q_k$ and $R_k$ describe the motion and measurement noise. $H_k$ and
-$V_k$ are the observation Jacobians with respect to the state and noise.
-The gain depends on both the predicted uncertainty and the sensor noise.
-For the heading, a more uncertain prediction gives the compass reading
-more weight; a noisier compass gives it less weight.
+In this update, $H_k$ and $V_k$ are the Jacobians of the observation model
+with respect to the state and the sensor noise $R_k$. Higher predicted
+uncertainty $\bar{P}_k$ gives the measurement more weight through $K_k$, and a
+noisier sensor with larger $R_k$ makes the filter rely more on its prediction.
+Our \texttt{EKF.Update} computes $P_k$ using the standard $(I-K_kH_k)\bar{P}_k$
+form above.
 
-\begin{lstlisting}[caption={Core of \texttt{EKF.Prediction} and \texttt{EKF.Update}.}]
-self.xk_bar = self.f(self.xk_1, self.uk)
-Ak = self.Jfx(self.xk_1)
-Wk = self.Jfw(self.xk_1)
-self.Pk_bar = Ak @ self.Pk_1 @ Ak.T + Wk @ self.Qk @ Wk.T
-
-Kk = self.Pk_bar @ Hk.T @ np.linalg.inv(Hk @ self.Pk_bar @ Hk.T + Vk @ self.Rk @ Vk.T)
-self.xk = self.xk_bar + Kk @ (self.zk - self.h(self.xk_bar))
-self.Pk = (np.eye(self.Pk_bar.shape[0]) - Kk @ Hk) @ self.Pk_bar
-\end{lstlisting}
-
-\subsection{Input: encoder displacement}
+\subsection{Encoder displacement input}
 \label{sec:input}
 
-\texttt{GetInput} reads the pulses $\z_{s,k}=[n_L\;n_R]^T$ counted in the
-last step, with covariance $R_e=\operatorname{diag}(22^2,22^2)$~pulses$^2$,
-and converts them into the robot displacement in the body frame. This is the
-same conversion as in Lab 2, without dividing by $\Delta t$. Since it is
-linear, it can be written as one matrix:
+\texttt{GetInput} reads the wheel encoder pulses $\z_{s,k}=[n_L\;n_R]^T$
+counted over the last step, which carry independent Gaussian noise
+$R_e=\operatorname{diag}(22^2,22^2)$~pulses$^2$. Unlike a velocity-based
+formulation that divides by $\Delta t$, here we keep the step displacement
+directly in the body frame so the motion model does not multiply by $\Delta t$
+again. Because the pulse-to-displacement conversion is linear, we write it as a
+single matrix $\Jenc$:
 \begin{equation}
     \uu_k=
     \begin{bmatrix} d\\0\\\Delta\psi \end{bmatrix}
     =\Jenc\,\z_{s,k},\qquad
     \Jenc=\kappa
     \begin{bmatrix} 1/2 & 1/2\\ 0 & 0\\ -1/b & 1/b \end{bmatrix},\qquad
-    \kappa=\frac{2\pi R}{N_p}.
+    \kappa=\frac{2\pi R}{N_p},
     \label{eq:input}
 \end{equation}
-Here $R$ is the wheel radius, $b$ the wheel separation and $N_p$ the pulses
-per wheel revolution. The average wheel travel gives $d$, while the
-difference gives $\Delta\psi$. The input is already a displacement, so we
-do not multiply it by $\Delta t$ again in the motion model. Its noise
+where $R=0.1$~m is the wheel radius, $b=0.5$~m is the wheel separation, and
+$N_p=4096$ is the number of pulses per revolution. The average of both wheels
+gives the forward step $d$, and their difference divided by $b$ gives the yaw
+increment $\Delta\psi$, while the lateral entry stays zero under the
+differential-drive constraint. Since $\Jenc$ is linear, the exact input noise
 covariance is
 \begin{equation}
     Q_k=\Jenc R_e\Jenc^T.
     \label{eq:qk}
 \end{equation}
-This covariance transformation is exact because the conversion is linear.
-With $R=0.1$~m, $b=0.5$~m and $N_p=4096$, the encoder noise per step gives
-$\sigma_d\approx2.4$~mm and $\sigma_{\Delta\psi}\approx0.55^\circ$. The model
-assumes zero lateral displacement and includes no lateral noise, so the
-corresponding row and column of $Q_k$ are zero.
+With these robot parameters, 22 pulses of encoder noise translate to
+$\sigma_d\approx2.4$~mm and $\sigma_{\Delta\psi}\approx0.55^\circ$ per step,
+and the middle row and column of $Q_k$ remain zero.
 
-\subsection{Motion model and its Jacobians}
+\subsection{Motion model and Jacobians}
 \label{sec:motion}
 
-The motion model is the dead reckoning of Lab 2, with the noise $\w_k$ added
-to the measured displacement:
+The motion model compounds the previous 3-DOF pose $\x_{k-1}=[x\;y\;\psi]^T$
+with the noisy body displacement $\uu_k+\w_k$, where
+$\w_k=[w_d\;w_v\;w_\psi]^T\sim\mathcal{N}(\boldsymbol{0},Q_k)$ is assumed
+independent of the prior pose error:
 \begin{equation}
     \x_k=f(\x_{k-1},\uu_k,\w_k)=\x_{k-1}\opluspose(\uu_k+\w_k)=
     \begin{bmatrix}
         x+(d+w_d)\cos\psi-w_v\sin\psi\\
         y+(d+w_d)\sin\psi+w_v\cos\psi\\
         \psi+\Delta\psi+w_\psi
-    \end{bmatrix},
+    \end{bmatrix}.
     \label{eq:motion}
 \end{equation}
-where $(x,y,\psi)$ is the previous pose and
-$\w_k=[w_d\;w_v\;w_\psi]^T\sim\mathcal{N}(\boldsymbol{0},Q_k)$, assumed
-independent of the previous pose error. The EKF evaluates $f$ at the
-previous mean and zero noise to predict the mean. For the covariance, it
-uses a first-order approximation around that point:
-\begin{equation}
-    f(\x_{k-1},\uu_k,\w_k)\approx
-    f(\hat{\x}_{k-1},\uu_k,\boldsymbol{0})
-    +A_k(\x_{k-1}-\hat{\x}_{k-1})+W_k\w_k.
-    \label{eq:taylor}
-\end{equation}
-The Jacobians are
+Linearizing $f$ around $(\hat{\x}_{k-1},\uu_k,\boldsymbol{0})$ gives the two
+Jacobians used in \cref{eq:prediction}~\cite[pp.~54--55]{slidesGF}:
 \begin{equation}
 \begin{aligned}
     A_k&=\frac{\partial f}{\partial\x_{k-1}}=
@@ -304,65 +267,52 @@ The Jacobians are
 \end{aligned}
     \label{eq:jacobians}
 \end{equation}
-These are the Jacobians of $\oplus$ for a displacement
-$[d\;0\;\Delta\psi]^T$~\cite[pp.~54--55]{slidesGF}. $W_k$ rotates the displacement
-noise from the robot frame to the world frame. The third column of $A_k$
-shows how a small heading error causes a position error that grows with the
-distance travelled. It also creates heading--position correlations in
-$\bar{P}_k$. In the code, \texttt{f} uses \texttt{oplus},
-\texttt{Jfx} uses \texttt{J\_1oplus} and \texttt{Jfw} uses
-\texttt{J\_2oplus}.
-
-\begin{lstlisting}[caption={Motion model and its Jacobians.}]
-def f(self, xk_1, uk):
-    return Pose3D(xk_1).oplus(uk)
-
-def Jfx(self, xk_1):
-    return Pose3D(xk_1).J_1oplus(self.uk)
-
-def Jfw(self, xk_1):
-    return Pose3D(xk_1).J_2oplus()
-\end{lstlisting}
+Geometrically, $W_k$ rotates the local displacement noise into world
+coordinates, while the third column of $A_k$ maps any heading mistake into a
+lateral position shift proportional to $d$. That lever arm is what builds
+heading-position correlations inside $\bar{P}_k$ over repeated prediction
+steps. In the implementation, \texttt{f}, \texttt{Jfx}, and \texttt{Jfw} call
+\texttt{oplus}, \texttt{J\_1oplus}, and \texttt{J\_2oplus} on \texttt{Pose3D}.
 
 \subsection{Compass observation model}
 
-The compass measures the heading with additive Gaussian noise,
-$\sigma_c=5^\circ$:
+The compass measures world yaw directly with additive Gaussian noise of
+standard deviation $\sigma_c=5^\circ$:
 \begin{equation}
     z_k=h(\x_k,v_k)=\psi_k+v_k=
     \begin{bmatrix}0&0&1\end{bmatrix}\x_k+v_k,\qquad
     H_k=\begin{bmatrix}0&0&1\end{bmatrix},\quad V_k=1,\quad R_k=\sigma_c^2.
     \label{eq:compass}
 \end{equation}
-This model is linear, so $H_k$ and $V_k$ are constant.
-$H_k$ selects the heading from the pose. $V_k=1$ because the sensor noise
-is added directly to the heading. Angles and their noise are expressed in
-radians in the filter; we use degrees in the results for readability.
-\texttt{GetMeasurements} returns a reading every
-\texttt{yaw\_reading\_frequency} steps and \texttt{None} otherwise.
-\texttt{h} returns the predicted heading $\bar\psi_k$. We shift the reading
-by a multiple of $2\pi$ to the value closest to $\bar\psi_k$, so crossing
-$\pm\pi$ does not produce an innovation of almost a full turn.
+Because this model is linear, $H_k$ and $V_k$ are constant ($H_k$ selects the
+third state component, and $V_k=1$ passes the scalar noise straight through).
+All angles and variances inside the filter stay in radians and are converted to
+degrees only in plots and tables. In \texttt{GetMeasurements}, we return
+\texttt{None} unless the step counter is a multiple of
+\texttt{yaw\_reading\_frequency}; when a reading arrives, we shift it by
+multiples of $2\pi$ to lie closest to $\bar{\psi}_k$ so crossing $\pm\pi$
+cannot create a spurious $2\pi$ innovation jump.
 
-The compass can also correct $x$ and $y$ through their correlations with
-heading. Since $H_k$ selects the third state component, $\bar{P}_kH_k^T$
-is the third column of $\bar{P}_k$. Its position entries contribute to the
-Kalman gain whenever these correlations are nonzero.
+Even though the compass does not measure $x$ or $y$, its updates still pull
+the position estimate back toward the true trajectory. Because
+$H_k=[0\;0\;1]$, the product $\bar{P}_kH_k^T$ selects the third column of
+$\bar{P}_k$, whose first two entries are the covariances $\bar{P}_{x\psi}$ and
+$\bar{P}_{y\psi}$ built during motion prediction. Whenever those correlations
+are nonzero, the Kalman gain distributes part of the heading innovation into
+$x$ and $y$ as well.
 
 \subsection{Results}
 \label{sec:results}
 
-The robot is commanded with $(u_d,r_d)=(0.5~\text{m/s},0.03~\text{rad/s})$
-for 5000 steps of 0.1~s, about 2.4 turns of a circle of radius 16.7~m. The
-filter starts at the true initial pose with $P_0=0$. We test three compass
-periods~\cite[Sec.~1.5.3]{labguide}: more
-steps than the simulation (no compass), 1 step, and 100 steps (one reading
-every 10~s). The figures use one run with seed 0. In that run the compass
-noise has its own random stream, so the three cases share the same true
-trajectory and encoder readings. \Cref{tab:part1} averages 30 seeds.
-RMSE measures the error over the full run, while the final standard
-deviations describe the uncertainty reported by the filter at the last
-step.
+We test the filter with constant velocity commands
+$(u_d,r_d)=(0.5~\text{m/s},0.03~\text{rad/s})$ for 5000 steps of
+$\Delta t=0.1$~s (500~s total, roughly 2.4 loops around a circle of radius
+16.7~m), starting at the true initial pose with $P_0=0$. We compare
+three compass configurations: no compass updates (period exceeding 5000 steps),
+updates at every step, and updates every 100 steps (every 10~s). The plots in
+\cref{fig:part1-traj,fig:part1-errors} use seed 0, where the compass has its
+own random stream so all three runs share the exact same simulated path and
+encoder pulses, while \cref{tab:part1} reports averages over 30 seeds.
 
 \begin{figure}[H]
     \centering
@@ -375,7 +325,7 @@ step.
 \begin{figure}[H]
     \centering
     \includegraphics[width=\textwidth]{part1_errors.png}
-    \caption{Estimation error (colour) and $\pm3\sigma$ bounds (black) of $x$,
+    \caption{Estimation error (color) and $\pm3\sigma$ bounds (black) of $x$,
     $y$ and $\psi$ for the three compass periods (seed 0). The vertical scales
     differ between columns.}
     \label{fig:part1-errors}
@@ -399,62 +349,267 @@ step.
     \end{tabular}
 \end{table}
 
-\paragraph{No compass.} The filter only predicts, so the estimate is the
-dead reckoning of Lab 2, but now with its uncertainty. $\sigma_\psi$ grows
-like a random walk and reaches about $39^\circ$ after 500~s. Through the
-lever arm of $A_k$, the heading uncertainty becomes position uncertainty
-perpendicular to the direction of motion. As the robot turns around the
-circle, this direction alternates between $x$ and $y$, which explains the
-oscillating bounds in \cref{fig:part1-errors}.
+Without compass updates, the EKF only runs prediction steps, so its mean
+matches pure dead reckoning while $\bar{P}_k$ tracks the growing uncertainty.
+Yaw uncertainty grows as a random walk and reaches $\sigma_\psi=38.67^\circ$
+after 500~s, so the $\pm3\sigma$ envelope leaves the $\pm60^\circ$ vertical axis
+around $t=130$~s in \cref{fig:part1-errors}. Through the lever arm in $A_k$,
+yaw uncertainty leaks into position uncertainty perpendicular to the heading; as
+the robot loops around the circle, that perpendicular axis sweeps between $x$
+and $y$, which produces the oscillating $\pm3\sigma$ bounds in the left column
+of \cref{fig:part1-errors} and a 10.25~m position RMSE in \cref{tab:part1}.
 
-\paragraph{Compass at every step.} The heading error stays within a few
-degrees and $\sigma_\psi$ settles at $1.6^\circ$, below the $5^\circ$ of the
-compass, because each reading is combined with the prediction. The position
-uncertainty still grows, since the compass does not measure position, but
-only slowly: about 0.25~m after 500~s instead of 10~m. The smaller heading
-error reduces its contribution to position drift.
+Enabling the compass at every step keeps heading error bounded and settles
+$\sigma_\psi$ at $1.61^\circ$, well below the $5^\circ$ sensor noise because
+each reading is fused with the encoder prediction. Because position is never
+observed directly, $\sigma_x$ and $\sigma_y$ still grow over time, though much
+more slowly: keeping yaw accurate cuts position drift from 10.25~m to 0.24~m
+RMSE, with $\sigma_x=\sigma_y=0.25$~m at the end of the run and the orange
+curve tracking the dashed circle closely in \cref{fig:part1-traj}.
 
-\paragraph{Compass every 100 steps.} $\sigma_\psi$ follows a saw-tooth: it
-grows during the 99 prediction steps and drops at each reading. The position
-estimate jumps at each update, because the heading--position correlations
-make the update move $x$ and $y$ too. The errors lie between the two
-previous cases.
+Reading the compass every 100 steps (every 10~s) gives an intermediate result
+with 2.02~m position RMSE and two distinct features in the plots. In
+\cref{fig:part1-errors}, the $\pm3\sigma_\psi$ bounds trace a regular
+saw-tooth, growing over 99 prediction steps and dropping at each reading; in
+\cref{tab:part1}, the final $\sigma_\psi$ ($4.03^\circ$) ends up smaller than
+the yaw RMSE ($5.48^\circ$) because step 5000 falls on a compass update and
+catches the saw-tooth at its minimum. At the same time, the green trajectory in
+\cref{fig:part1-traj} shows small jumps every 10~s whenever the update pulls $x$
+and $y$ toward the circle through their cross-correlations with heading. Across
+all three cases, roughly 99\% of the component errors remain inside
+$\pm3\sigma$, so the estimated covariances stay consistent with the actual
+errors.
 
-In all three cases, about 99\% of the component errors stay inside the
-$\pm3\sigma$ bounds.
+\section{Part II: Map Feature Support}
+\label{sec:part2}
 
-\subsection{Implementation issues}
+Part~II adds the geometry, observation models, and 2D feature sensor needed to
+localize against a known map of Cartesian landmarks. In the codebase, we
+complete \texttt{Pose3D.J\_ominus}, \texttt{CartesianFeature},
+\texttt{MapFeature}, and \texttt{Cartesian2DMapFeature}, and add the missing
+\texttt{ReadCartesian2DFeature} method to
+\texttt{DifferentialDriveSimulatedRobot}. Because the map points are assumed
+known without uncertainty, the estimated state stays a 3-DOF robot pose.
+
+\subsection{Reference frames and pose inversion}
+
+We work with a fixed world frame $N$ and a moving body frame $B$ attached to
+the robot. The robot pose in the world is ${}^N\x_B=[x\;y\;\psi]^T$, a map
+landmark sits at ${}^N\x_{F_j}=[X_j\;Y_j]^T$, and the same landmark seen by
+the robot is ${}^B\x_{F_j}$. Unlike a pose, a point landmark has two
+coordinates and no orientation. Because the sensor measures landmarks relative
+to $B$, comparing a map point to a reading requires expressing the world pose
+from the robot's viewpoint using the inverse pose
+transformation~\cite[pp.~1--4]{slidesMBL}:
+\begin{equation}
+    {}^B\x_N=\ominus{}^N\x_B=
+    \begin{bmatrix}
+        -x\cos\psi-y\sin\psi\\
+        x\sin\psi-y\cos\psi\\
+        -\psi
+    \end{bmatrix}.
+    \label{eq:inverse-pose}
+\end{equation}
+Negating $(x,y)$ alone would leave the position vector in world axes, so
+\cref{eq:inverse-pose} also rotates it into $B$. Differentiating
+\cref{eq:inverse-pose} gives the Jacobian implemented in
+\texttt{Pose3D.J\_ominus}:
+\begin{equation}
+    J_{\ominus}=
+    \begin{bmatrix}
+        -\cos\psi & -\sin\psi & x\sin\psi-y\cos\psi\\
+        \sin\psi & -\cos\psi & x\cos\psi+y\sin\psi\\
+        0 & 0 & -1
+    \end{bmatrix}.
+\end{equation}
+
+\subsection{Cartesian features and pose-point composition}
+
+While \texttt{Feature} defines the base interface for landmarks,
+\texttt{CartesianFeature} implements pose-point compounding $\boxplus$, which
+rotates a body-frame point $[a\;b]^T$ by the robot heading and adds the robot
+translation~\cite[pp.~12--15]{slidesMBL}:
+\begin{equation}
+    {}^N\x_B\boxplus
+    \begin{bmatrix}a\\b\end{bmatrix}
+    =\begin{bmatrix}
+        x+a\cos\psi-b\sin\psi\\
+        y+a\sin\psi+b\cos\psi
+    \end{bmatrix}.
+    \label{eq:feature-compose}
+\end{equation}
+Differentiating \cref{eq:feature-compose} with respect to the robot pose and
+the point gives the two Jacobians:
+\begin{equation}
+\begin{aligned}
+    J_{1\boxplus}&=
+    \begin{bmatrix}
+        1&0&-a\sin\psi-b\cos\psi\\
+        0&1&a\cos\psi-b\sin\psi
+    \end{bmatrix},\\
+    J_{2\boxplus}&=
+    \begin{bmatrix}\cos\psi&-\sin\psi\\\sin\psi&\cos\psi\end{bmatrix}.
+\end{aligned}
+    \label{eq:feature-compose-jacobians}
+\end{equation}
+We implement \texttt{boxplus}, \texttt{J\_1boxplus}, and \texttt{J\_2boxplus}
+by reusing \texttt{Pose3D.oplus} and its Jacobians through the selection
+matrix $F=[I_2\;\boldsymbol{0}]\in\R^{2\times3}$, where $F^T$ pads the 2D point
+with a zero heading before composition and $F$ drops the extra row afterward:
+\begin{equation}
+    {}^N\x_F=F\left({}^N\x_B\oplus F^T{}^B\x_F\right),\qquad
+    J_{1\boxplus}=FJ_{1\oplus}({}^N\x_B,F^T{}^B\x_F),\qquad
+    J_{2\boxplus}=FJ_{2\oplus}({}^N\x_B)F^T.
+\end{equation}
+The base \texttt{Pose} methods delegate \texttt{boxplus}, \texttt{J\_1boxplus},
+and \texttt{J\_2boxplus} to the feature object, so calling
+\texttt{NxB.boxplus(BxF)} picks the geometry of the feature class. For
+plotting, \texttt{ToCartesian} returns the point unchanged and \texttt{J\_2c}
+returns $I_2$.
+
+\subsection{Direct observation model and Jacobians}
+
+\texttt{MapFeature} handles the observation equations used to match sensor
+readings against the map. It separates frame transforms ($\boxplus$, $\ominus$)
+from coordinate conversions inside the same frame: \texttt{s2o} converts
+storage coordinates to observation coordinates, and \texttt{o2s} performs the
+reverse. Because our landmarks are stored and observed in Cartesian
+coordinates, both conversions and their Jacobians (\texttt{J\_s2o},
+\texttt{J\_o2s}) default to identity maps and matrices.
+
+For a map landmark $F_j$, the direct observation model predicts where it should
+appear in the sensor frame~\cite[pp.~16, 30--35]{slidesMBL}:
+\begin{equation}
+    z_j=h_{F_j}(\x_k)+v_j,\qquad
+    h_{F_j}(\x_k)=s2o\left((\ominus{}^N\x_B)\boxplus{}^N\x_{F_j}\right).
+    \label{eq:feature-observation}
+\end{equation}
+Method \texttt{hfj} evaluates this predicted reading from the estimated robot
+pose and the map entry $M[F_j]$. Applying the chain rule with respect to
+$\x_k$ gives \texttt{Jhfjx}:
+\begin{equation}
+\begin{aligned}
+    H_j={}&J_{s2o}\left((\ominus{}^N\x_B)\boxplus{}^N\x_{F_j}\right)\\
+    &\cdot J_{1\boxplus}\left(\ominus{}^N\x_B,{}^N\x_{F_j}\right)
+    J_{\ominus}({}^N\x_B).
+\end{aligned}
+    \label{eq:feature-observation-jacobian}
+\end{equation}
+Each Jacobian factor is evaluated at the input of its own operation:
+$J_{1\boxplus}$ receives the inverted robot pose $\ominus{}^N\x_B$ and the map
+point ${}^N\x_{F_j}$, and we only differentiate the pose argument because the
+map is fixed. For 2D Cartesian observations,
+\cref{eq:feature-observation-jacobian} reduces to the $2\times3$ matrix
+\begin{equation}
+    H_j=\begin{bmatrix}
+        -\cos\psi&-\sin\psi&h_{j,y}\\
+        \sin\psi&-\cos\psi&-h_{j,x}
+    \end{bmatrix},
+\end{equation}
+where $[h_{j,x}\;h_{j,y}]^T$ is the expected landmark position in frame $B$.
+The third column matches geometric intuition: if the robot turns slightly
+counter-clockwise, a stationary point at $(h_{j,x},h_{j,y})$ sweeps clockwise
+relative to the body, shifting by $+h_{j,y}$ along $x$ and $-h_{j,x}$ along
+$y$.
+
+Since multiple landmarks can be detected at the same time step,
+\texttt{MapFeature} builds the stacked update vectors from a data-association
+hypothesis list \texttt{H}, which stores a map index $F_j$ for each matched
+observation or \texttt{None} for unmatched readings. Methods \texttt{hf} and
+\texttt{Jhfx} loop over the paired entries in \texttt{H} and stack
+\texttt{hfj} and \texttt{Jhfjx} vertically, while \texttt{Jhfv} returns
+$I_{2m}$ for $m$ paired 2D features because sensor noise adds directly to the
+observation.
+
+\subsection{Inverse observation model}
+
+The inverse model maps a sensor reading $z_j$ back into world coordinates using
+the robot pose~\cite[pp.~17, 30--35]{slidesMBL}:
+\begin{equation}
+    g(\x_k,z_j)={}^N\x_B\boxplus o2s(z_j).
+    \label{eq:feature-inverse}
+\end{equation}
+Its Jacobians with respect to the state and the measurement noise, implemented
+in \texttt{Jgx} and \texttt{Jgv}, are
+\begin{equation}
+\begin{aligned}
+    J_{gx}&=\begin{bmatrix}J_{1\boxplus}({}^N\x_B,o2s(z_j)) & \boldsymbol{0}\end{bmatrix},\\
+    J_{gv}&=J_{2\boxplus}({}^N\x_B,o2s(z_j))J_{o2s}(z_j),
+\end{aligned}
+\end{equation}
+where the zero block in $J_{gx}$ pads any extra non-pose state variables and
+vanishes for our 3-DOF state. Since $J_{o2s}=I_2$ here, $J_{gv}$ is the
+rotation from body axes to world axes, so it rotates the sensor covariance
+$R_j$ into $N$. When pose uncertainty and sensor noise are independent, the
+covariance of a world-projected landmark is approximated by
+\begin{equation}
+    P_F\approx J_{gx}P_kJ_{gx}^T+J_{gv}R_jJ_{gv}^T.
+\end{equation}
+The provided \texttt{FEKFMBL} plotting code calls \texttt{g} and \texttt{Jgv}
+at the true simulator pose to display raw measurement ellipses in world
+coordinates, while the full $P_F$ expression is also what SLAM uses to
+initialize new landmarks in the map.
+
+\subsection{Reading Cartesian features and handoff to Part III}
+
+\texttt{Cartesian2DMapFeature} inherits the conversions and models above,
+overriding only \texttt{GetFeatures} to call
+\texttt{ReadCartesian2DFeature} on the simulated robot~\cite[p.~36]{slidesMBL}.
+Every 50 steps (\texttt{xy\_feature\_reading\_frequency} $=50$),
+\texttt{ReadCartesian2DFeature} projects all map landmarks within the 50~m
+range (\texttt{xy\_max\_range} $=50$) into frame $B$ via
+$(\ominus{}^N\x_B)\boxplus{}^N\x_{F_j}$ and adds zero-mean Gaussian noise with
+$R_{fc}=\operatorname{diag}(0.5^2,1.0^2)~\text{m}^2$~\cite[p.~82]{slidesMBL}.
+It returns the stacked 2D positions and a block-diagonal covariance matrix (since
+landmark errors are independent) without landmark indices, or
+\texttt{None, None} when no reading occurs or no features lie in range.
+Part~III will complete \texttt{FEKFMBL} to associate these anonymous
+observations with the map and fuse them with compass readings in the EKF
+update, so map-based localization runs are deferred until then.
+
+\section{Implementation issues}
 \label{sec:issues}
 
 \begin{itemize}
-    \item As in Labs 1 and 2, the dead-reckoning constructor overwrites the
-    pulses per wheel revolution of the simulator, from 1024 to 4096. Both the
-    simulated encoders and the filter use $N_p=4096$.
-    \item We use displacement as the motion input, keeping the pulse
-    conversion and its noise covariance inside \texttt{GetInput}.
-    \item Some given code had to be fixed: the plotting index had four entries
-    (including a $z$ component) for a three-component state, \texttt{Log}
-    advanced the step counter that \texttt{LocalizationLoop} already
-    controls, \texttt{PlotState} read the axis limits of the wrong subplot
-    and did not wrap the heading error, and the test block of the class used
-    \texttt{CartesianFeature} without importing it.
-    \item \texttt{Localization} sets \texttt{visualizationInterval} to 20 in
-    its constructor, so the value of 1 requested in the lab guide is
-    overwritten. The constructor chain also stops at \texttt{Localization},
-    so the constructor of \texttt{GaussianFilter} never runs. This has no
-    effect because \texttt{LocalizationLoop} passes $\hat{\x}_0$ and $P_0$
-    directly.
+    \item \texttt{DR\_3DOFDifferentialDrive} overwrites
+    \texttt{robot.pulse\_x\_wheelTurns} from 1024 to 4096 in its constructor,
+    so both the simulated encoders and the filter operate with $N_p=4096$.
+    \item Several bugs in the starter Part~I code had to be fixed:
+    \texttt{index} listed four state entries (including $z$) for a 3-DOF state,
+    \texttt{Log} incremented \texttt{self.k} even though
+    \texttt{LocalizationLoop} already advances it, \texttt{PlotState} read
+    axis limits from the wrong subplot and left yaw errors unwrapped, and the
+    class test block referenced \texttt{CartesianFeature} without importing it.
+    \item \texttt{Localization.\_\_init\_\_} forces
+    \texttt{visualizationInterval} to 20 (overriding the value configured in
+    the simulator) and does not call \texttt{super().\_\_init\_\_}, so
+    \texttt{GaussianFilter.\_\_init\_\_} never executes. This has no effect
+    because \texttt{LocalizationLoop} passes $\hat{\x}_0$ and $P_0$
+    explicitly.
+    \item In Part~II, the docstring of \texttt{CartesianFeature.J\_2boxplus}
+    writes $FJ_{2\oplus}$ without the trailing $F^T$, which would return a
+    $2\times3$ matrix instead of a $2\times2$ Jacobian for a 2D point; we
+    implemented $FJ_{2\oplus}F^T$.
+    \item The supplied \texttt{prpy} documentation lists
+    \texttt{ReadCartesian2DFeature} in
+    \texttt{DifferentialDriveSimulatedRobot}, and the constructor already
+    declares \texttt{xy\_feature\_reading\_frequency} and
+    \texttt{xy\_max\_range}, yet the method itself is missing from the starter
+    \texttt{PR\_LAB4} repository. We implemented it following the documented
+    return format and the noise covariance from the course
+    slides~\cite[p.~82]{slidesMBL}.
 \end{itemize}
 
 \section{Conclusions}
 
-Part I adds pose uncertainty and compass updates to the dead reckoning of
-Labs 1 and 2. Without the compass, both heading and position uncertainty
-grow. With frequent updates, the heading stays bounded and position drifts
-more slowly. Heading--position correlations also let compass readings
-correct the estimated position. Updates every 10~s give intermediate
-errors, with uncertainty growing between readings and dropping at each
-update.
+Extending dead reckoning with an EKF in Part~I provides a consistent
+uncertainty estimate and cuts position drift once compass updates are
+enabled. Without compass updates, heading error grows as a random walk and
+drives position error to 10.25~m RMSE, whereas updating every step or every
+10~s lowers position RMSE to 0.24~m and 2.02~m while keeping about 99\% of
+component errors within $\pm3\sigma$. Part~II completes the coordinate
+conversions, pose-feature compounding, analytical Jacobians, and 2D feature
+sensor needed before adding data association and map updates in Part~III.
 
 \section*{Resources}
 
@@ -462,67 +617,13 @@ The source code is included in the submitted ZIP file. \texttt{PR\_LAB4/}
 contains the lab code.
 
 \begin{thebibliography}{9}
-\bibitem{labguide}
-P.~Ridao.
-\emph{Probabilistic Robot Localization \& Mapping: Probabilistic Robotics
-Labs} (draft lecture notes).
-University of Girona, March 2023 release.
-
 \bibitem{slidesGF}
 University of Girona.
 \emph{Probabilistic Robotics: Gaussian Filters (KF and EKF)} (course
 slides).
+\bibitem{slidesMBL}
+University of Girona.
+\emph{Probabilistic Robotics: EKF Map Based Localization} (course slides).
 \end{thebibliography}
-
-\appendix
-\section{Gaussian Transformations}
-\label{app:gaussian}
-
-\Cref{tab:gaussian-ops} collects the operations on Gaussian variables of the
-course slides~\cite[p.~7]{slidesGF}. R1--R4 give the result of a linear
-transformation and R5--R6 the product of two Gaussian densities, which is
-the operation behind Bayes' rule. All cross covariances $P_{xy}$ vanish when
-the variables are independent.
-
-\begin{table}[H]
-    \centering
-    \caption{Operations with Gaussian variables.}
-    \label{tab:gaussian-ops}
-    \renewcommand{\arraystretch}{1.4}
-    \begin{tabular}{cl}
-        \toprule
-        Row & Operation $\;\Rightarrow\;$ result\\
-        \midrule
-        R1 & $x\sim\mathcal{N}(\hat x,\sigma_x^2)$,\; $y=ax+b$
-        $\;\Rightarrow\; y\sim\mathcal{N}\left(a\hat x+b,\;a^2\sigma_x^2\right)$\\
-        R2 & $x,y$ scalar Gaussians,\; $z=ax+by$\\
-        & $\;\Rightarrow\; z\sim\mathcal{N}\left(a\hat x+b\hat y,\;a^2\sigma_x^2+2ab\,\sigma_{xy}+b^2\sigma_y^2\right)$\\
-        R3 & $\x\sim\mathcal{N}(\hat{\x},P_x)$,\; $\boldsymbol{y}=A\x+\boldsymbol{b}$
-        $\;\Rightarrow\; \boldsymbol{y}\sim\mathcal{N}\left(A\hat{\x}+\boldsymbol{b},\;AP_xA^T\right)$\\
-        R4 & $\x,\boldsymbol{y}$ Gaussian vectors,\; $\z=A\x+B\boldsymbol{y}$\\
-        & $\;\Rightarrow\; \z\sim\mathcal{N}\left(A\hat{\x}+B\hat{\boldsymbol{y}},\;
-        AP_xA^T+AP_{xy}B^T+BP_{yx}A^T+BP_yB^T\right)$\\
-        \midrule
-        R5 & product of $\mathcal{N}(\hat x,\sigma_x^2)$ and $\mathcal{N}(\hat y,\sigma_y^2)$\\
-        & $\;\Rightarrow\; \mathcal{N}\left(\dfrac{\sigma_y^2\hat x+\sigma_x^2\hat y}{\sigma_x^2+\sigma_y^2},\;
-        \left(\sigma_x^{-2}+\sigma_y^{-2}\right)^{-1}\right)$\\
-        R6 & product of $\mathcal{N}(\hat{\x},P_x)$ and $\mathcal{N}(\hat{\boldsymbol{y}},P_y)$\\
-        & $\;\Rightarrow\; \mathcal{N}\left(P_y(P_x+P_y)^{-1}\hat{\x}+P_x(P_x+P_y)^{-1}\hat{\boldsymbol{y}},\;
-        \left(P_x^{-1}+P_y^{-1}\right)^{-1}\right)$\\
-        \bottomrule
-    \end{tabular}
-\end{table}
-
-How each row is used in Part I:
-\begin{itemize}[nosep]
-    \item \textbf{R3}, exact: encoder pulses to displacement,
-    \cref{eq:input,eq:qk}.
-    \item \textbf{R4} after the Taylor expansion \cref{eq:taylor}: the
-    prediction \cref{eq:prediction}, with $A=A_k$, $B=W_k$ and
-    $P_{xy}=0$.
-    \item \textbf{R6}: the update \cref{eq:update}. The Kalman gain form is
-    R6 written for a measurement that observes the state through $H_k$; with
-    $H_k=I$ and $V_k=I$ both give the same mean and covariance.
-\end{itemize}
 
 \end{document}
