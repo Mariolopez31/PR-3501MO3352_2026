@@ -121,7 +121,13 @@ class MapFeature:
         :param xk: state vector mean :math:`\\hat x_k`.
         :return: vector of expected features observations corresponding to the vector of observed features :math:`z_f`.
         """
-        # TODO: To be implemented by the student
+        # TODO - Done: Expected observations for all paired features in self.H
+        _hf = np.zeros((0, 1))
+
+        for i in range(len(self.H)):
+            Fj = self.H[i]
+            if Fj is not None:  # paired observation (not spurious)
+                _hf = np.vstack((_hf, self.hfj(xk, Fj)))    # Add expected observation for Fj
 
         return _hf
 
@@ -195,8 +201,10 @@ class MapFeature:
 
         # h(xk_bar,vk)=(-) xk_bar) [+] x_Fj + vk
 
-        # TODO: To be implemented by the student
-        return _hfj
+        # TODO - Done: Single-feature expected observation
+        NxB = self.GetRobotPose(xk_bar)
+        NxFj = self.M[Fj]
+        return self.s2o(NxB.ominus().boxplus(NxFj))
 
     def Jhfjx(self, xk, Fj):  # Jacobian wrt x of the observation function for feature observation i
         """
