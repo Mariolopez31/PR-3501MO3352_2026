@@ -343,7 +343,8 @@ class Cartesian2DMapFeature(MapFeature):
             * :math:`R_k=block\\_diag([R_{F_i} \\cdots R_{F_j} \\cdots R_{F_k}])`
 
         """
-        # TODO: To be implemented by the student
+        # TODO - Done: Read 2D Cartesian features from simulated robot
+        zk, Rk = self.robot.ReadCartesian2DFeature()
         return zk, Rk
 
 
