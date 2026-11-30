@@ -137,7 +137,11 @@ class GFLocalization(Localization,GaussianFilter):
             # NaN diferencia una medida ausente de una medida igual a cero.
             if not hasattr(self, 'log_z'):
                 self.log_z = np.full((zk.shape[0], self.kSteps), np.nan)
-            self.log_z[:, self.k] = zk[:, 0]
+            elif zk.shape[0] > self.log_z.shape[0]:
+                # Feature observations can change the measurement vector size.
+                self.log_z = np.vstack((self.log_z, np.full(
+                    (zk.shape[0] - self.log_z.shape[0], self.kSteps), np.nan)))
+            self.log_z[:zk.shape[0], self.k] = zk[:, 0]
         # LocalizationLoop controla self.k; registrar no debe avanzar el reloj.
 
     def PlotState(self):
