@@ -1,5 +1,5 @@
 # Fdb version 3
-["pdflatex"] 1796067306 "main.tex" "main.pdf" "main" 1796067308
+["pdflatex"] 1796070002 "main.tex" "main.pdf" "main" 1796070006
   "/etc/texmf/web2c/texmf.cnf" 1779395978 475 c0e671620eb5563b2130f56340a5fde8 ""
   "/usr/share/texlive/texmf-dist/fonts/map/fontname/texfonts.map" 1577235249 3524 cb3e574dea2d1052e39280babc910dc8 ""
   "/usr/share/texlive/texmf-dist/fonts/tfm/jknappen/ec/ecrm1200.tfm" 1136768653 3584 f80ddd985bd00e29e9a6047ebd9d4781 ""
@@ -226,12 +226,16 @@
   "/usr/share/texmf/web2c/texmf.cnf" 1644012257 39432 7155514e09a3d69036fac785183a21c2 ""
   "/var/lib/texmf/fonts/map/pdftex/updmap/pdftex.map" 1779395985 4073795 a82a847ac97773bf4a607ab050efa3a1 ""
   "/var/lib/texmf/web2c/pdftex/pdflatex.fmt" 1779395991 1456622 b9b37c91eb8bae95864fc4f75e725a66 ""
-  "figures//part1_errors.png" 1796063215 365971 aa6df389dd61708be177a61bc8c0dbe0 ""
-  "figures//part1_trajectories.png" 1796063215 192717 5b7aafb9f44b16974902ef15cc43198f ""
+  "figures//part1_plotstate_1.png" 1796069682 290263 09fb9694f0131e7880e9317ded40dac3 ""
+  "figures//part1_plotstate_2.png" 1796069684 271229 f61ed1a495f062e7709250e3c5ca2684 ""
+  "figures//part1_plotstate_3.png" 1796069686 353695 f88cb9218a6cdf33c60a51a2bfa753b5 ""
+  "figures//part1_trajectories.png" 1796069687 432148 388297d51684fa8ebd5d37241f17684e ""
+  "figures//part1ct_plotstate_3.png" 1796069698 525683 b4f35828f9df217e1708bbb91a25efe0 ""
+  "figures//part1ct_trajectories.png" 1796069698 437269 c389834ea34ede0761673dfcc6dfacb4 ""
   "figures//udglogo.png" 1796063215 81627 5521887669936cd94e509e6160a91544 ""
-  "main.aux" 1796067308 8989 2b63a442667d2624c6fc15e6c2c4f65f "pdflatex"
-  "main.out" 1796067308 3525 2b5419f82aea5588467b41b19ffed3ab "pdflatex"
-  "main.tex" 1796067306 33674 da02976ab0a70c3f74868db658c237f1 ""
+  "main.aux" 1796070005 11510 c25b309da08d284604b5b0db375fe5bc "pdflatex"
+  "main.out" 1796070005 3795 592baa58de9c834bf95b4b54dc2c3376 "pdflatex"
+  "main.tex" 1796070002 35925 a523b485bfb09d7a31b9b611d67ccae2 ""
   (generated)
   "main.aux"
   "main.log"

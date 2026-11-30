@@ -61,43 +61,55 @@
 \@writefile{toc}{\contentsline {subsection}{\numberline {2.7}Results}{5}{subsection.2.7}\protected@file@percent }
 \newlabel{sec:results}{{2.7}{5}{Results}{subsection.2.7}{}}
 \newlabel{sec:results@cref}{{[subsection][7][2]2.7}{[1][5][]5}}
-\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces True and estimated trajectories for the three compass periods (seed 0).\relax }}{6}{figure.caption.2}\protected@file@percent }
-\newlabel{fig:part1-traj}{{2}{6}{True and estimated trajectories for the three compass periods (seed 0).\relax }{figure.caption.2}{}}
-\newlabel{fig:part1-traj@cref}{{[figure][2][]2}{[1][5][]6}}
-\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Estimation error (color) and $\pm 3\sigma $ bounds (black) of $x$, $y$ and $\psi $ for the three compass periods (seed 0). The vertical scales differ between columns.\relax }}{7}{figure.caption.3}\protected@file@percent }
-\newlabel{fig:part1-errors}{{3}{7}{Estimation error (color) and $\pm 3\sigma $ bounds (black) of $x$, $y$ and $\psi $ for the three compass periods (seed 0). The vertical scales differ between columns.\relax }{figure.caption.3}{}}
-\newlabel{fig:part1-errors@cref}{{[figure][3][]3}{[1][6][]7}}
-\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Part I results, mean over 30 seeds: RMS position and heading errors, final standard deviations of the filter, and percentage of samples with the error inside $\pm 3\sigma $.\relax }}{7}{table.caption.4}\protected@file@percent }
-\newlabel{tab:part1}{{1}{7}{Part I results, mean over 30 seeds: RMS position and heading errors, final standard deviations of the filter, and percentage of samples with the error inside $\pm 3\sigma $.\relax }{table.caption.4}{}}
-\newlabel{tab:part1@cref}{{[table][1][]1}{[1][7][]7}}
-\@writefile{toc}{\contentsline {section}{\numberline {3}Part II: Map Feature Support}{8}{section.3}\protected@file@percent }
-\newlabel{sec:part2}{{3}{8}{Part II: Map Feature Support}{section.3}{}}
-\newlabel{sec:part2@cref}{{[section][3][]3}{[1][8][]8}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Reference frames and pose inversion}{8}{subsection.3.1}\protected@file@percent }
-\newlabel{eq:inverse-pose}{{8}{8}{Reference frames and pose inversion}{equation.3.8}{}}
-\newlabel{eq:inverse-pose@cref}{{[equation][8][]8}{[1][8][]8}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Cartesian features and pose-point composition}{9}{subsection.3.2}\protected@file@percent }
-\newlabel{eq:feature-compose}{{10}{9}{Cartesian features and pose-point composition}{equation.3.10}{}}
-\newlabel{eq:feature-compose@cref}{{[equation][10][]10}{[1][9][]9}}
-\newlabel{eq:feature-compose-jacobians}{{11}{9}{Cartesian features and pose-point composition}{equation.3.11}{}}
-\newlabel{eq:feature-compose-jacobians@cref}{{[equation][11][]11}{[1][9][]9}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Direct observation model and Jacobians}{9}{subsection.3.3}\protected@file@percent }
-\newlabel{eq:feature-observation}{{13}{9}{Direct observation model and Jacobians}{equation.3.13}{}}
-\newlabel{eq:feature-observation@cref}{{[equation][13][]13}{[1][9][]9}}
-\newlabel{eq:feature-observation-jacobian}{{14}{10}{Direct observation model and Jacobians}{equation.3.14}{}}
-\newlabel{eq:feature-observation-jacobian@cref}{{[equation][14][]14}{[1][9][]10}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Inverse observation model}{10}{subsection.3.4}\protected@file@percent }
-\newlabel{eq:feature-inverse}{{16}{10}{Inverse observation model}{equation.3.16}{}}
-\newlabel{eq:feature-inverse@cref}{{[equation][16][]16}{[1][10][]10}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.5}Reading Cartesian features and handoff to Part III}{11}{subsection.3.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {4}Implementation issues}{11}{section.4}\protected@file@percent }
-\newlabel{sec:issues}{{4}{11}{Implementation issues}{section.4}{}}
-\newlabel{sec:issues@cref}{{[section][4][]4}{[1][11][]11}}
-\@writefile{toc}{\contentsline {section}{\numberline {5}Conclusions}{11}{section.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {A}Gaussian Transformations}{12}{appendix.A}\protected@file@percent }
-\newlabel{app:gaussian}{{A}{12}{Gaussian Transformations}{appendix.A}{}}
-\newlabel{app:gaussian@cref}{{[appendix][1][2147483647]A}{[1][12][]12}}
-\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Operations with Gaussian variables.\relax }}{12}{table.caption.6}\protected@file@percent }
-\newlabel{tab:gaussian-ops}{{2}{12}{Operations with Gaussian variables.\relax }{table.caption.6}{}}
-\newlabel{tab:gaussian-ops@cref}{{[table][2][2147483647]2}{[1][12][]12}}
-\gdef \@abspage@last{13}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Last frame of the given animation for the three runs of step~4, executed with \texttt  {yaw\_reading\_frequency} $=5001$ (no compass), $1$ (compass at every step) and $100$ (compass every 10~s), seed 0: true trajectory (orange), EKF estimate (blue) and final uncertainty ellipse (blue). On the left the ellipse is larger than the plotted area and only one of its sides is visible.\relax }}{5}{figure.caption.2}\protected@file@percent }
+\newlabel{fig:part1-traj}{{2}{5}{Last frame of the given animation for the three runs of step~4, executed with \texttt {yaw\_reading\_frequency} $=5001$ (no compass), $1$ (compass at every step) and $100$ (compass every 10~s), seed 0: true trajectory (orange), EKF estimate (blue) and final uncertainty ellipse (blue). On the left the ellipse is larger than the plotted area and only one of its sides is visible.\relax }{figure.caption.2}{}}
+\newlabel{fig:part1-traj@cref}{{[figure][2][]2}{[1][5][]5}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces \texttt  {PlotState} output without compass (\texttt  {yaw\_reading\_frequency} $=5001$). For $x$, $y$ and yaw (rad), from left to right: estimate (blue), true value (red) and $\pm 3\sigma $ (green) against the step number; estimation error and $\pm 3\sigma $; and error histogram.\relax }}{6}{figure.caption.3}\protected@file@percent }
+\newlabel{fig:part1-ps1}{{3}{6}{\texttt {PlotState} output without compass (\texttt {yaw\_reading\_frequency} $=5001$). For $x$, $y$ and yaw (rad), from left to right: estimate (blue), true value (red) and $\pm 3\sigma $ (green) against the step number; estimation error and $\pm 3\sigma $; and error histogram.\relax }{figure.caption.3}{}}
+\newlabel{fig:part1-ps1@cref}{{[figure][3][]3}{[1][5][]6}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces \texttt  {PlotState} output with the compass at every step (\texttt  {yaw\_reading\_frequency} $=1$).\relax }}{6}{figure.caption.4}\protected@file@percent }
+\newlabel{fig:part1-ps2}{{4}{6}{\texttt {PlotState} output with the compass at every step (\texttt {yaw\_reading\_frequency} $=1$).\relax }{figure.caption.4}{}}
+\newlabel{fig:part1-ps2@cref}{{[figure][4][]4}{[1][6][]6}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces \texttt  {PlotState} output with the compass every 10~s (\texttt  {yaw\_reading\_frequency} $=100$).\relax }}{7}{figure.caption.5}\protected@file@percent }
+\newlabel{fig:part1-ps3}{{5}{7}{\texttt {PlotState} output with the compass every 10~s (\texttt {yaw\_reading\_frequency} $=100$).\relax }{figure.caption.5}{}}
+\newlabel{fig:part1-ps3@cref}{{[figure][5][]5}{[1][6][]7}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.8}Optional: constant velocity motion model}{7}{subsection.2.8}\protected@file@percent }
+\newlabel{sec:ctvel}{{2.8}{7}{Optional: constant velocity motion model}{subsection.2.8}{}}
+\newlabel{sec:ctvel@cref}{{[subsection][8][2]2.8}{[1][7][]7}}
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Constant velocity model: last frame of the given animation for \texttt  {yaw\_reading\_frequency} $=5001$, $1$ and $100$ (seed 0).\relax }}{8}{figure.caption.6}\protected@file@percent }
+\newlabel{fig:ct-traj}{{6}{8}{Constant velocity model: last frame of the given animation for \texttt {yaw\_reading\_frequency} $=5001$, $1$ and $100$ (seed 0).\relax }{figure.caption.6}{}}
+\newlabel{fig:ct-traj@cref}{{[figure][6][]6}{[1][8][]8}}
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Constant velocity model, \texttt  {PlotState} with the compass every 10~s (\texttt  {yaw\_reading\_frequency} $=100$); rows $x$, $y$, yaw, $u$, $v$ and $r$.\relax }}{9}{figure.caption.7}\protected@file@percent }
+\newlabel{fig:ct-ps3}{{7}{9}{Constant velocity model, \texttt {PlotState} with the compass every 10~s (\texttt {yaw\_reading\_frequency} $=100$); rows $x$, $y$, yaw, $u$, $v$ and $r$.\relax }{figure.caption.7}{}}
+\newlabel{fig:ct-ps3@cref}{{[figure][7][]7}{[1][8][]9}}
+\@writefile{toc}{\contentsline {section}{\numberline {3}Part II: Map Feature Support}{9}{section.3}\protected@file@percent }
+\newlabel{sec:part2}{{3}{9}{Part II: Map Feature Support}{section.3}{}}
+\newlabel{sec:part2@cref}{{[section][3][]3}{[1][9][]9}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Reference frames and pose inversion}{9}{subsection.3.1}\protected@file@percent }
+\newlabel{eq:inverse-pose}{{10}{10}{Reference frames and pose inversion}{equation.3.10}{}}
+\newlabel{eq:inverse-pose@cref}{{[equation][10][]10}{[1][9][]10}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Cartesian features and pose-point composition}{10}{subsection.3.2}\protected@file@percent }
+\newlabel{eq:feature-compose}{{12}{10}{Cartesian features and pose-point composition}{equation.3.12}{}}
+\newlabel{eq:feature-compose@cref}{{[equation][12][]12}{[1][10][]10}}
+\newlabel{eq:feature-compose-jacobians}{{13}{10}{Cartesian features and pose-point composition}{equation.3.13}{}}
+\newlabel{eq:feature-compose-jacobians@cref}{{[equation][13][]13}{[1][10][]10}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Direct observation model and Jacobians}{10}{subsection.3.3}\protected@file@percent }
+\newlabel{eq:feature-observation}{{15}{11}{Direct observation model and Jacobians}{equation.3.15}{}}
+\newlabel{eq:feature-observation@cref}{{[equation][15][]15}{[1][11][]11}}
+\newlabel{eq:feature-observation-jacobian}{{16}{11}{Direct observation model and Jacobians}{equation.3.16}{}}
+\newlabel{eq:feature-observation-jacobian@cref}{{[equation][16][]16}{[1][11][]11}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Inverse observation model}{11}{subsection.3.4}\protected@file@percent }
+\newlabel{eq:feature-inverse}{{18}{11}{Inverse observation model}{equation.3.18}{}}
+\newlabel{eq:feature-inverse@cref}{{[equation][18][]18}{[1][11][]11}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.5}Reading Cartesian features and handoff to Part III}{12}{subsection.3.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4}Implementation issues}{12}{section.4}\protected@file@percent }
+\newlabel{sec:issues}{{4}{12}{Implementation issues}{section.4}{}}
+\newlabel{sec:issues@cref}{{[section][4][]4}{[1][12][]12}}
+\@writefile{toc}{\contentsline {section}{\numberline {5}Conclusions}{13}{section.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {A}Gaussian Transformations}{13}{appendix.A}\protected@file@percent }
+\newlabel{app:gaussian}{{A}{13}{Gaussian Transformations}{appendix.A}{}}
+\newlabel{app:gaussian@cref}{{[appendix][1][2147483647]A}{[1][13][]13}}
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Operations with Gaussian variables.\relax }}{14}{table.caption.9}\protected@file@percent }
+\newlabel{tab:gaussian-ops}{{1}{14}{Operations with Gaussian variables.\relax }{table.caption.9}{}}
+\newlabel{tab:gaussian-ops@cref}{{[table][1][2147483647]1}{[1][13][]14}}
+\gdef \@abspage@last{14}

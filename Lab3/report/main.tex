@@ -370,83 +370,134 @@ $x$ and $y$.
 \subsection{Results}
 \label{sec:results}
 
-Step~4 asks to test the filter with \texttt{yaw\_reading\_frequency} larger
-than the number of steps, equal to 1 and equal to 100, and to comment on the
-results. We test the filter with constant velocity commands
-$(u_d,r_d)=(0.5~\text{m/s},0.03~\text{rad/s})$ for 5000 steps of
-$\Delta t=0.1$~s (500~s total, roughly 2.4 loops around a circle of radius
-16.7~m), starting at the true initial pose with $P_0=0$. We compare
-three compass configurations: no compass updates (period exceeding 5000 steps),
-updates at every step, and updates every 100 steps (every 10~s). The plots in
-\cref{fig:part1-traj,fig:part1-errors} use seed 0, where the compass has its
-own random stream so all three runs share the exact same simulated path and
-encoder pulses, while \cref{tab:part1} reports averages over 30 seeds.
+Step~4 asks to run the filter with \texttt{yaw\_reading\_frequency} larger than
+the number of steps, equal to 1 and equal to 100, and to comment on the
+results. Each run lasts 5000 steps of 0.1~s (about 2.4 turns of a 16.7~m
+circle) with $(u_d,r_d)=(0.5~\text{m/s},0.03~\text{rad/s})$, starting at the
+true pose with $P_0=0$.
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=0.6\textwidth]{part1_trajectories.png}
-    \caption{True and estimated trajectories for the three compass periods
-    (seed 0).}
+    \includegraphics[width=\textwidth]{part1_trajectories.png}
+    \caption{Last frame of the given animation for the three runs of step~4,
+    executed with \texttt{yaw\_reading\_frequency} $=5001$ (no compass), $1$
+    (compass at every step) and $100$ (compass every 10~s), seed 0: true
+    trajectory (orange), EKF estimate (blue) and final uncertainty ellipse
+    (blue). On the left the ellipse is larger than the plotted area and only
+    one of its sides is visible.}
     \label{fig:part1-traj}
 \end{figure}
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=\textwidth]{part1_errors.png}
-    \caption{Estimation error (color) and $\pm3\sigma$ bounds (black) of $x$,
-    $y$ and $\psi$ for the three compass periods (seed 0). The vertical scales
-    differ between columns.}
-    \label{fig:part1-errors}
+    \includegraphics[width=\textwidth]{part1_plotstate_1.png}
+    \caption{\texttt{PlotState} output without compass
+    (\texttt{yaw\_reading\_frequency} $=5001$). For $x$, $y$ and yaw (rad), from
+    left to right: estimate (blue), true value (red) and $\pm3\sigma$ (green)
+    against the step number; estimation error and $\pm3\sigma$; and error
+    histogram.}
+    \label{fig:part1-ps1}
 \end{figure}
 
-\begin{table}[H]
+\begin{figure}[H]
     \centering
-    \caption{Part I results, mean over 30 seeds: RMS position and heading
-    errors, final standard deviations of the filter, and percentage of
-    samples with the error inside $\pm3\sigma$.}
-    \label{tab:part1}
-    \begin{tabular}{lcccccc}
-        \toprule
-        Compass & Pos. RMSE [m] & $\psi$ RMSE [$^\circ$] &
-        $\sigma_x$ [m] & $\sigma_y$ [m] & $\sigma_\psi$ [$^\circ$] & In $3\sigma$ [\%]\\
-        \midrule
-        None           & 10.25 & 26.40 & 11.91 & 10.65 & 38.67 & 98.7\\
-        Every step     & 0.24  & 1.61  & 0.25  & 0.25  & 1.61  & 99.1\\
-        Every 100 steps& 2.02  & 5.48  & 2.23  & 2.12  & 4.03  & 99.8\\
-        \bottomrule
-    \end{tabular}
-\end{table}
+    \includegraphics[width=\textwidth]{part1_plotstate_2.png}
+    \caption{\texttt{PlotState} output with the compass at every step
+    (\texttt{yaw\_reading\_frequency} $=1$).}
+    \label{fig:part1-ps2}
+\end{figure}
 
-Without compass updates, the EKF only runs prediction steps, so its mean
-matches pure dead reckoning while $\bar{P}_k$ tracks the growing uncertainty.
-Yaw uncertainty grows as a random walk and reaches $\sigma_\psi=38.67^\circ$
-after 500~s, so the $\pm3\sigma$ envelope leaves the $\pm60^\circ$ vertical axis
-around $t=130$~s in \cref{fig:part1-errors}. Through the lever arm in $A_k$,
-yaw uncertainty leaks into position uncertainty perpendicular to the heading; as
-the robot loops around the circle, that perpendicular axis sweeps between $x$
-and $y$, which produces the oscillating $\pm3\sigma$ bounds in the left column
-of \cref{fig:part1-errors} and a 10.25~m position RMSE in \cref{tab:part1}.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{part1_plotstate_3.png}
+    \caption{\texttt{PlotState} output with the compass every 10~s
+    (\texttt{yaw\_reading\_frequency} $=100$).}
+    \label{fig:part1-ps3}
+\end{figure}
 
-Enabling the compass at every step keeps heading error bounded and settles
-$\sigma_\psi$ at $1.61^\circ$, well below the $5^\circ$ sensor noise because
-each reading is fused with the encoder prediction. Because position is never
-observed directly, $\sigma_x$ and $\sigma_y$ still grow over time, though much
-more slowly: keeping yaw accurate cuts position drift from 10.25~m to 0.24~m
-RMSE, with $\sigma_x=\sigma_y=0.25$~m at the end of the run and the orange
-curve tracking the dashed circle closely in \cref{fig:part1-traj}.
+The three runs differ mainly in the shape of the $\pm3\sigma$ bounds of the
+error column. Without compass (\cref{fig:part1-ps1}) the filter only predicts:
+the estimate is the dead reckoning of Labs 1 and 2 and the heading bounds open
+like a funnel. Through the lever arm of $A_k$ this uncertainty reaches the
+position, whose bounds grow to tens of metres, and the estimate drifts away
+from the circle (\cref{fig:part1-traj}, left).
 
-Reading the compass every 100 steps (every 10~s) gives an intermediate result
-with 2.02~m position RMSE and two distinct features in the plots. In
-\cref{fig:part1-errors}, the $\pm3\sigma_\psi$ bounds trace a regular
-saw-tooth, growing over 99 prediction steps and dropping at each reading; in
-\cref{tab:part1}, the final $\sigma_\psi$ ($4.03^\circ$) ends up smaller than
-the yaw RMSE ($5.48^\circ$) because step 5000 falls on a compass update and
-catches the saw-tooth at its minimum. At the same time, the green trajectory in
-\cref{fig:part1-traj} shows small jumps every 10~s whenever the update pulls $x$
-and $y$ toward the circle through their cross-correlations with heading. Across
-all three cases, roughly 99\% of the component errors remain inside
-$\pm3\sigma$, so the estimated covariances stay consistent with the actual
-errors.
+With the compass at every step (\cref{fig:part1-ps2}) the heading bounds are
+flat and narrow, about $\pm5^\circ$ (each panel has its own scale), and the
+position bounds stay below one metre after 500~s, so the estimate follows the
+true path (\cref{fig:part1-traj}, middle).
+
+With a reading every 10~s (\cref{fig:part1-ps3}) the heading bounds follow a
+saw-tooth, growing between readings and dropping at each one, and the position
+error jumps at each update through the correlations with the heading; the
+result lies between the two previous cases. In all three runs the error stays
+inside $\pm3\sigma$, so the filter is consistent.
+
+\subsection{Optional: constant velocity motion model}
+\label{sec:ctvel}
+
+Step~5 (optional) asks to complete
+\texttt{EKF\_3DOFDifferentialDriveCtVelocity}, which follows the same
+structure. Only the models change:
+\begin{itemize}[nosep,leftmargin=*]
+    \item \textbf{State and motion model.} The state adds the body velocity,
+    $\x_k=[\boldsymbol{\eta}_k^T\;\boldsymbol{\nu}_k^T]^T$ with
+    $\boldsymbol{\nu}=[u\;v\;r]^T$, and the velocity is assumed constant up to a
+    random acceleration $\w_k\sim\mathcal{N}(\boldsymbol{0},Q)$, with the same
+    $Q=\operatorname{diag}(0.1^2,0.01^2,(1^\circ)^2)$ as the simulator. There is
+    no input any more, so \texttt{GetInput} only returns $Q$:
+    \begin{equation}
+        \x_k=\begin{bmatrix}
+            \boldsymbol{\eta}_{k-1}\opluspose\left(\boldsymbol{\nu}_{k-1}\Delta t+\tfrac12\w_k\Delta t^2\right)\\
+            \boldsymbol{\nu}_{k-1}+\w_k\Delta t
+        \end{bmatrix}.
+    \end{equation}
+    \item \textbf{Jacobians.} With the same reasoning as in \cref{sec:motion},
+    now with the second pose $\boldsymbol{\nu}\Delta t$:
+    \begin{equation}
+        A_k=\begin{bmatrix} J_{1\oplus}(\boldsymbol{\eta},\boldsymbol{\nu}\Delta t) & J_{2\oplus}(\boldsymbol{\eta})\,\Delta t\\ 0 & I_3 \end{bmatrix},\qquad
+        W_k=\begin{bmatrix} \tfrac12 J_{2\oplus}(\boldsymbol{\eta})\,\Delta t^2\\ I_3\,\Delta t \end{bmatrix}.
+    \end{equation}
+    \item \textbf{Measurements.} The encoders become a measurement of the
+    velocity at every step, $\z=[u\;v\;r]^T=\Jenc\z_{s,k}/\Delta t$ with
+    covariance $(\Jenc/\Delta t)R_e(\Jenc/\Delta t)^T$, and the compass is added
+    when available. Since the wheels cannot slide sideways, $v=0$ is used as a
+    measurement with a small variance ($0.01^2$); without it $v$ is never
+    observed and its uncertainty, integrated into the position, grows without
+    limit. The model is linear: $H_k$ selects $\psi$ (if present), $u$, $v$ and
+    $r$, and $V_k=I$.
+\end{itemize}
+
+The three runs of step~4 give the same picture as with the displacement model
+(\cref{fig:ct-traj}): a large drift without compass, an estimate on the true
+path with the compass at every step, and corrections every 10~s.
+\Cref{fig:ct-ps3} shows the last case: the errors and bounds of $x$, $y$ and
+the heading are almost the same as in \cref{fig:part1-ps3}, because both
+filters use the same information (the same pulses and compass readings); only
+the role of the encoders changes, from input to measurement. The new model
+also estimates the velocities with small, bounded errors (the initial peak in
+$u$ is the robot starting from rest), and with the compass at every step the
+measured turn rate makes the heading slightly better. In exchange, the state
+doubles in size and the model needs an assumed acceleration noise and the
+$v=0$ measurement. For these sensors the displacement model is the simpler
+choice for the same accuracy.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{part1ct_trajectories.png}
+    \caption{Constant velocity model: last frame of the given animation for
+    \texttt{yaw\_reading\_frequency} $=5001$, $1$ and $100$ (seed 0).}
+    \label{fig:ct-traj}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.78\textwidth]{part1ct_plotstate_3.png}
+    \caption{Constant velocity model, \texttt{PlotState} with the compass every
+    10~s (\texttt{yaw\_reading\_frequency} $=100$); rows $x$, $y$, yaw, $u$, $v$
+    and $r$.}
+    \label{fig:ct-ps3}
+\end{figure}
 
 \section{Part II: Map Feature Support}
 \label{sec:part2}
@@ -670,10 +721,10 @@ update, so map-based localization runs are deferred until then.
 
 Extending dead reckoning with an EKF in Part~I provides a consistent
 uncertainty estimate and cuts position drift once compass updates are
-enabled. Without compass updates, heading error grows as a random walk and
-drives position error to 10.25~m RMSE, whereas updating every step or every
-10~s lowers position RMSE to 0.24~m and 2.02~m while keeping about 99\% of
-component errors within $\pm3\sigma$. Part~II completes the coordinate
+enabled. Without compass updates the heading error grows as a random walk and
+the position drifts far from the true path, whereas updating every step or
+every 10~s keeps the heading bounded and the position close to it, with the
+errors inside the $\pm3\sigma$ bounds in all cases. Part~II completes the coordinate
 conversions, pose-feature compounding, analytical Jacobians, and 2D feature
 sensor needed before adding data association and map updates in Part~III.
 
