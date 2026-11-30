@@ -36,6 +36,7 @@ class FEKFMBL(GFLocalization, MapFeature):
         self.M = M  # Feature Based Map
         self.nf = len(M)  # number of features
         self.alpha = alpha  # Chi2 tail probability - Confidence interval 95%
+        self.zm = None  # State measurements included in the current update.
         self.plt_zf_ellipse = []  # used for plotting the robot ellipse
         self.plt_zf_line = []  # used for plotting the line towards the robot ellipse
 
@@ -65,8 +66,8 @@ class FEKFMBL(GFLocalization, MapFeature):
         :return: Joint stacked vector of the expected mesurement and feature observations
         """
 
-        # TODO: To be completed by the student
-
+        # TODO -> Completed
+        h_mf = np.vstack((self.hm(xk), self.hf(xk)))
         return h_mf
 
     def hm(self,xk):
@@ -79,7 +80,10 @@ class FEKFMBL(GFLocalization, MapFeature):
         :return: expected measruments.
         """
 
-        # TODO: To be completed by the student
+        # TODO -> Completed
+        _hm = np.zeros((0, 1))
+        if self.zm is not None and self.zm.size > 0:
+            _hm = super().h(xk) # Reuse the robot's original observation model (compass).
 
         return _hm
 
@@ -210,19 +214,29 @@ class FEKFMBL(GFLocalization, MapFeature):
         :return xk, Pk: updated state vector and covariance matrix
         """
 
-        # TODO -> Ongoing
+        # TODO -> Completed
         uk, Qk = self.GetInput()
         xk_bar, Pk_bar = self.Prediction(uk, Qk, xk_1, Pk_1)
 
         zm, Rm, Hm, Vm = self.GetMeasurements()
-        zf, Rf = self.GetFeatures()                     # Jacobians not returned yet, it will be once we know the asociated points.
+        zf, Rf = self.GetFeatures()  # Feature Jacobians are built after association.
         
-        self.H = self.DataAssociation(xk_bar, Pk_bar, zf, Rf)
+        self.H = []
+        if zf is not None and zf.size > 0:
+            self.H = self.DataAssociation(xk_bar, Pk_bar, zf, Rf)
         zk, Rk, Hk, Vk, znp, Rnp = self.StackMeasurementsAndFeatures(
             zm, Rm, Hm, Vm, zf, Rf, self.H
         )
         
-        xk, Pk = self.Update(zk, Rk, xk_bar, Pk_bar, Hk, Vk)
+        if zk is not None and zk.size > 0:
+            xk, Pk = self.Update(zk, Rk, xk_bar, Pk_bar, Hk, Vk)
+        else:
+            xk, Pk = xk_bar, Pk_bar
+            zk = None  # Log this step as prediction only.
+
+        self.xk, self.Pk = xk, Pk
+        self.PlotUncertainty(zf, Rf)
+        self.Log(self.robot.xsk, xk, Pk, xk_bar, zk)
         return xk, Pk
 
     def StackMeasurementsAndFeatures(self, zm, Rm, Hm, Vm, zf, Rf, H):
@@ -247,6 +261,7 @@ class FEKFMBL(GFLocalization, MapFeature):
         """
 
         # TODO -> Completed
+        self.zm = zm  # h() must predict only the measurements actually stacked.
         zp, Rp, Hp, Vp, znp, Rnp = self.SplitFeatures(zf, Rf, H)
 
         if zm is None or zm.size == 0:
@@ -374,7 +389,7 @@ class FEKFMBL(GFLocalization, MapFeature):
 
         """
         # Plot Robot Ellipse
-        robot_ellipse = GetEllipse(self.robot.xsk, self._GetRobotPoseCovariance(self.Pk))
+        robot_ellipse = GetEllipse(self.robot.xsk, self.GetRobotPoseCovariance(self.Pk))
         self.plt_robotEllipse.set_data(robot_ellipse[0], robot_ellipse[1])  # update it
 
         # Plot Robot Trajectory
