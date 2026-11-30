@@ -163,8 +163,19 @@ class FEKFMBL(GFLocalization, MapFeature):
         :return xk, Pk: updated state vector and covariance matrix
         """
 
-        # TODO: To be completed by the student
+        # TODO -> Ongoing
+        uk, Qk = self.GetInput()
+        xk_bar, Pk_bar = self.Prediction(uk, Qk, xk_1, Pk_1)
 
+        zm, Rm, Hm, Vm = self.GetMeasurements()
+        zf, Rf = self.GetFeatures()                     # Jacobians not returned yet, it will be once we know the asociated points.
+        
+        self.H = self.DataAssociation(xk_bar, Pk_bar, zf, Rf)
+        zk, Rk, Hk, Vk, znp, Rnp = self.StackMeasurementsAndFeatures(
+            zm, Rm, Hm, Vm, zf, Rf, self.H
+        )
+        
+        xk, Pk = self.Update(zk, Rk, xk_bar, Pk_bar, Hk, Vk)
         return xk, Pk
 
     def StackMeasurementsAndFeatures(self, zm, Rm, Hm, Vm, zf, Rf, H):
