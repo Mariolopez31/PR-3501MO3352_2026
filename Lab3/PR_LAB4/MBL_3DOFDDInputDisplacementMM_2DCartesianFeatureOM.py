@@ -22,6 +22,7 @@ class MBL_3DOFDDInputDisplacementMM_2DCartesianFeatureOM(Cartesian2DMapFeature, 
 
 if __name__ == '__main__':
 
+    np.random.seed(0)  # Repeatable run; use the same seed for both cases.
     M = [CartesianFeature(np.array([[-40, 5]]).T),
            CartesianFeature(np.array([[-5, 40]]).T),
            CartesianFeature(np.array([[-5, 25]]).T),
@@ -36,6 +37,8 @@ if __name__ == '__main__':
     index = [IndexStruct("x", 0, None), IndexStruct("y", 1, None), IndexStruct("yaw", 2, 1)]
 
     robot = DifferentialDriveSimulatedRobot(xs0, M)  # instantiate the simulated robot object
+    robot.yaw_reading_frequency = kSteps + 1  # No compass in either case.
+    robot.xy_feature_reading_frequency = kSteps + 1  # Case (b); use kSteps + 1 for case (a).
 
     x0 = Pose3D(np.zeros((3, 1)))
     dr_robot = DR_3DOFDifferentialDrive(index, kSteps, robot, x0)

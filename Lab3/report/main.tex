@@ -105,31 +105,28 @@
 \date{November 2026}
 \maketitle
 
-% TODO: ampliar el abstract con los resultados de la Parte III.
 \begin{abstract}
 In Part~I we extend the dead-reckoning estimator to an Extended Kalman Filter
 (EKF) driven by wheel-encoder displacements and compass heading updates.
 Comparing runs with no compass, updates at every step, and updates every 10~s
 shows that even periodic heading corrections bound the orientation error and
 keep position drift low over long trajectories. Part~II implements the
-geometry, observation models, and 2D feature reading interface needed for data
-association and landmark updates in Part~III.
+geometry, observation models, and 2D feature reading interface. Part~III
+adds data association and map updates. We run the main program without
+compass, first without features and then with feature readings every 5~s.
+The latter case keeps the estimated path close to the true trajectory.
 \end{abstract}
 
 \section{Introduction}
 
-Pure dead reckoning integrates wheel encoder readings without tracking how
-uncertain the pose becomes, and any heading mistake steers every future
-displacement along the wrong direction.
+Dead reckoning accumulates encoder errors, and heading error changes the
+direction of later displacements.
 % [CAMBIO] Aclarado que hay Jacobianos en las dos partes: en la I los de la
 % composicion de poses (J1+, J2+) y en la II los de las features. Antes
 % parecia que los Jacobianos solo aparecian en la Parte II.
-To address both limitations, Part~I
-introduces an Extended Kalman Filter (EKF) that pairs wheel-encoder prediction,
-linearized with the Jacobians of pose compounding, with compass measurements.
-Part~II then adds what 2D Cartesian point features need: the reference-frame
-transforms, their observation models and the corresponding Jacobians, so that
-Part~III can bring in data association and map-based updates.
+Part~I adds an EKF with encoder prediction and compass updates. Part~II
+implements Cartesian point features and their observation models, and
+Part~III uses them for data association and map-based localization.
 
 The EKF models the robot pose as a Gaussian with mean $\hat{\x}_k$ and
 covariance matrix $P_k$, alternating between motion prediction and sensor
@@ -190,9 +187,8 @@ sensors. The dead-reckoning parent only provides the wheel parameters.
 \subsection{Filter iteration: \texttt{Localize}}
 \label{sec:localize}
 
-Step~1 of Part~I asks to complete \texttt{GFLocalization}, whose only empty
-method was \texttt{Localize}: one filter iteration, which the given loop calls
-after moving the simulated robot.
+We complete \texttt{GFLocalization.Localize}, which performs one filter
+iteration after the simulator moves the robot.
 \begin{lstlisting}[caption={\texttt{GFLocalization.Localize}.}]
 uk, Qk = self.GetInput()
 xk_bar, Pk_bar = self.Prediction(uk, Qk, xk_1, Pk_1)
@@ -206,17 +202,14 @@ self.PlotUncertainty(xk, Pk)
 self.Log(self.robot.xsk, xk, Pk, xk_bar, zk)
 return xk, Pk
 \end{lstlisting}
-\texttt{Localize} only calls methods of other classes, so it does not depend on
-the robot or the filter. Without a compass reading the prediction is kept.
-Since the robot moves first, the encoders read the motion just made, and the
-true pose only reaches \texttt{Log}. In Part~III, \texttt{FEKFMBL} overrides
-\texttt{Localize} with the same steps, adding feature reading, data association
-and stacking before the update.
+Without a compass reading, we keep the prediction. The encoders measure
+the motion just made; the true pose is used by \texttt{Log} to calculate
+errors. Part~III extends this loop to include features.
 
 \subsection{EKF prediction and update}
 
-Step~2 asks to complete the \texttt{Prediction} and \texttt{Update} methods of
-\texttt{EKF}, which are generic: they only call $f$, $h$ and their Jacobians.
+We complete \texttt{EKF.Prediction} and \texttt{EKF.Update} using $f$, $h$
+and their Jacobians.
 The prediction moves the mean with the motion model and the covariance with
 its Jacobians $A_k$ and $W_k$:
 \begin{equation}
@@ -224,13 +217,9 @@ its Jacobians $A_k$ and $W_k$:
     \bar{P}_k=A_kP_{k-1}A_k^T+W_kQ_kW_k^T.
     \label{eq:prediction}
 \end{equation}
-\Cref{sec:motion} shows where these expressions come from once they are
-applied to our motion model: a Taylor expansion of $f$ and row \Rrow{4} of
-\cref{tab:gaussian-ops}, which gives the mean and covariance of a linear
-combination of two independent Gaussians,
-$A\x+B\boldsymbol{y}\sim\mathcal{N}(A\hat{\x}+B\hat{\boldsymbol{y}},\,AP_xA^T+BP_yB^T)$.
-The update
-weights the innovation with the Kalman gain:
+\Cref{sec:motion} derives the prediction using a Taylor expansion and
+\Rrow{4} of \cref{tab:gaussian-ops}. The update weights the innovation with
+the Kalman gain:
 \begin{equation}
 \begin{gathered}
     K_k=\bar{P}_kH_k^T\left(H_k\bar{P}_kH_k^T+V_kR_kV_k^T\right)^{-1},\\
@@ -247,15 +236,11 @@ $\bar{P}_k$ is compared to $R_k$, the more the measurement is trusted.
 \subsection{Encoder displacement input}
 \label{sec:input}
 
-Step~3 asks to complete the robot-specific class: \texttt{GetInput},
-\texttt{f}, \texttt{Jfx} and \texttt{Jfw} for the prediction, and
-\texttt{GetMeasurements} and \texttt{h} for the update (\cref{sec:compass}).
 \texttt{GetInput} reads the pulses $\z_{s,k}=[n_L\;n_R]^T$ of the last step and
 their covariance $R_e=\operatorname{diag}(22^2,22^2)$~pulses$^2$ from the
-simulated encoders, \lstinline{zsk, Re = self.robot.ReadEncoders()}, and
-already converts them into the body displacement. In this way $f$ and its Jacobians
-work directly with distances, and the conversion is not repeated in each of
-them. It returns the displacement and its covariance:
+simulated encoders and converts them into body displacement. This lets
+$f$ and its Jacobians work directly with displacement. The method returns
+it with its covariance:
 \begin{lstlisting}[caption={End of \texttt{GetInput}.}]
 uk = J_enc @ zsk
 Qk = J_enc @ Re @ J_enc.T
@@ -370,18 +355,17 @@ $x$ and $y$.
 \subsection{Results}
 \label{sec:results}
 
-Step~4 asks to run the filter with \texttt{yaw\_reading\_frequency} larger than
-the number of steps, equal to 1 and equal to 100, and to comment on the
-results. Each run lasts 5000 steps of 0.1~s (about 2.4 turns of a 16.7~m
-circle) with $(u_d,r_d)=(0.5~\text{m/s},0.03~\text{rad/s})$, starting at the
-true pose with $P_0=0$.
+We compare no compass updates, updates at every step and updates every
+100 steps (10~s). Each run lasts 5000 steps of 0.1~s with
+$(u_d,r_d)=(0.5~\text{m/s},0.03~\text{rad/s})$, starting at the true pose
+with $P_0=0$. This gives about 2.4 turns of a circle of radius 16.7~m.
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=\textwidth]{part1_trajectories.png}
-    \caption{Last frame of the given animation for the three runs of step~4,
+    \caption{Final animation frames for the three compass periods,
     executed with \texttt{yaw\_reading\_frequency} $=5001$ (no compass), $1$
-    (compass at every step) and $100$ (compass every 10~s), seed 0: true
+    (compass at every step) and $100$ (compass every 10~s): true
     trajectory (orange), EKF estimate (blue) and final uncertainty ellipse
     (blue). On the left the ellipse is larger than the plotted area and only
     one of its sides is visible.}
@@ -417,7 +401,7 @@ true pose with $P_0=0$.
 
 The three runs differ mainly in the shape of the $\pm3\sigma$ bounds of the
 error column. Without compass (\cref{fig:part1-ps1}) the filter only predicts:
-the estimate is the dead reckoning of Labs 1 and 2 and the heading bounds open
+the estimate follows dead reckoning and the heading bounds open
 like a funnel. Through the lever arm of $A_k$ this uncertainty reaches the
 position, whose bounds grow to tens of metres, and the estimate drifts away
 from the circle (\cref{fig:part1-traj}, left).
@@ -430,15 +414,14 @@ true path (\cref{fig:part1-traj}, middle).
 With a reading every 10~s (\cref{fig:part1-ps3}) the heading bounds follow a
 saw-tooth, growing between readings and dropping at each one, and the position
 error jumps at each update through the correlations with the heading; the
-result lies between the two previous cases. In all three runs the error stays
-inside $\pm3\sigma$, so the filter is consistent.
+result lies between the two previous cases. The plotted errors remain
+within the $\pm3\sigma$ bounds in these runs.
 
 \subsection{Optional: constant velocity motion model}
 \label{sec:ctvel}
 
-Step~5 (optional) asks to complete
-\texttt{EKF\_3DOFDifferentialDriveCtVelocity}, which follows the same
-structure. Only the models change:
+We also implement \texttt{EKF\_3DOFDifferentialDriveCtVelocity}, keeping
+the filter structure and changing the models:
 \begin{itemize}[nosep,leftmargin=*]
     \item \textbf{State and motion model.} The state adds the body velocity,
     $\x_k=[\boldsymbol{\eta}_k^T\;\boldsymbol{\nu}_k^T]^T$ with
@@ -468,7 +451,7 @@ structure. Only the models change:
     $r$, and $V_k=I$.
 \end{itemize}
 
-The three runs of step~4 give the same picture as with the displacement model
+The three compass periods give the same overall behaviour as the displacement model
 (\cref{fig:ct-traj}): a large drift without compass, an estimate on the true
 path with the compass at every step, and corrections every 10~s.
 \Cref{fig:ct-ps3} shows the last case: the errors and bounds of $x$, $y$ and
@@ -486,7 +469,7 @@ choice for the same accuracy.
     \centering
     \includegraphics[width=\textwidth]{part1ct_trajectories.png}
     \caption{Constant velocity model: last frame of the given animation for
-    \texttt{yaw\_reading\_frequency} $=5001$, $1$ and $100$ (seed 0).}
+    \texttt{yaw\_reading\_frequency} $=5001$, $1$ and $100$.}
     \label{fig:ct-traj}
 \end{figure}
 
@@ -502,24 +485,17 @@ choice for the same accuracy.
 \section{Part II: Map Feature Support}
 \label{sec:part2}
 
-Part~II adds the geometry, observation models, and 2D feature sensor needed to
-localize against a known map of Cartesian landmarks. In the codebase, we
-complete \texttt{Pose3D.J\_ominus}, \texttt{CartesianFeature},
-\texttt{MapFeature}, and \texttt{Cartesian2DMapFeature}, and add the missing
-\texttt{ReadCartesian2DFeature} method to
-\texttt{DifferentialDriveSimulatedRobot}. Because the map points are assumed
-known without uncertainty, the estimated state stays a 3-DOF robot pose.
+Part~II implements the geometry and observation models for Cartesian
+landmarks, together with the feature sensor. The map is known without
+uncertainty, so we still estimate only the 3-DOF robot pose.
 
 \subsection{Reference frames and pose inversion}
 
 We work with a fixed world frame $N$ and a moving body frame $B$ attached to
 the robot. The robot pose in the world is ${}^N\x_B=[x\;y\;\psi]^T$, a map
 landmark sits at ${}^N\x_{F_j}=[X_j\;Y_j]^T$, and the same landmark seen by
-the robot is ${}^B\x_{F_j}$. Unlike a pose, a point landmark has two
-coordinates and no orientation. Because the sensor measures landmarks relative
-to $B$, comparing a map point to a reading requires expressing the world pose
-from the robot's viewpoint using the inverse pose
-transformation:
+the robot is ${}^B\x_{F_j}$. A point has two coordinates and no orientation. To compare it with a
+sensor reading in $B$, we use the inverse robot pose:
 \begin{equation}
     {}^B\x_N=\ominus{}^N\x_B=
     \begin{bmatrix}
@@ -580,11 +556,18 @@ with a zero heading before composition and $F$ drops the extra row afterward:
     J_{1\boxplus}=FJ_{1\oplus}({}^N\x_B,F^T{}^B\x_F),\qquad
     J_{2\boxplus}=FJ_{2\oplus}({}^N\x_B)F^T.
 \end{equation}
-The base \texttt{Pose} methods delegate \texttt{boxplus}, \texttt{J\_1boxplus},
-and \texttt{J\_2boxplus} to the feature object, so calling
-\texttt{NxB.boxplus(BxF)} picks the geometry of the feature class. For
-plotting, \texttt{ToCartesian} returns the point unchanged and \texttt{J\_2c}
-returns $I_2$.
+\texttt{Pose} delegates these operations to \texttt{CartesianFeature}.
+For plotting, \texttt{ToCartesian} returns the point unchanged and
+\texttt{J\_2c} returns $I_2$.
+\begin{lstlisting}[caption={Core of the Cartesian feature methods.}]
+# boxplus
+F = np.eye(BxF.shape[0], NxB.shape[0])
+NxF = CartesianFeature(F @ NxB.oplus(F.T @ BxF))
+
+# J_1boxplus and J_2boxplus, with the same F
+J1 = F @ NxB.J_1oplus(F.T @ BxF)
+J2 = F @ NxB.J_2oplus() @ F.T
+\end{lstlisting}
 
 \subsection{Direct observation model and Jacobians}
 
@@ -604,7 +587,13 @@ appear in the sensor frame:
     \label{eq:feature-observation}
 \end{equation}
 Method \texttt{hfj} evaluates this predicted reading from the estimated robot
-pose and the map entry $M[F_j]$. Applying the chain rule with respect to
+pose and the map entry $M[F_j]$:
+\begin{lstlisting}[caption={Expected observation of a map point: \texttt{hfj}.}]
+NxB = self.GetRobotPose(xk_bar)
+NxFj = self.M[Fj]
+return self.s2o(NxB.ominus().boxplus(NxFj))
+\end{lstlisting}
+Applying the chain rule with respect to
 $\x_k$ gives \texttt{Jhfjx}:
 \begin{equation}
 \begin{aligned}
@@ -626,19 +615,25 @@ map is fixed. For 2D Cartesian observations,
     \end{bmatrix},
 \end{equation}
 where $[h_{j,x}\;h_{j,y}]^T$ is the expected landmark position in frame $B$.
-The third column matches geometric intuition: if the robot turns slightly
-counter-clockwise, a stationary point at $(h_{j,x},h_{j,y})$ sweeps clockwise
-relative to the body, shifting by $+h_{j,y}$ along $x$ and $-h_{j,x}$ along
-$y$.
+The third column describes how heading error changes the relative point
+coordinates. In \texttt{Jhfjx}, we keep the factors of the chain rule
+separate and evaluate them at the predicted pose:
+\begin{lstlisting}[caption={Observation Jacobian: \texttt{Jhfjx}.}]
+NxB = self.GetRobotPose(xk)
+BxN = NxB.ominus()
+NxFj = self.M[Fj]
+BxFj = BxN.boxplus(NxFj)
+J_s2o = self.J_s2o(BxFj)
+J_1boxplus = BxN.J_1boxplus(NxFj)
+J_ominus = NxB.J_ominus()
+Hk = J_s2o @ J_1boxplus @ J_ominus
+return Hk
+\end{lstlisting}
 
-Since multiple landmarks can be detected at the same time step,
-\texttt{MapFeature} builds the stacked update vectors from a data-association
-hypothesis list \texttt{H}, which stores a map index $F_j$ for each matched
-observation or \texttt{None} for unmatched readings. Methods \texttt{hf} and
-\texttt{Jhfx} loop over the paired entries in \texttt{H} and stack
-\texttt{hfj} and \texttt{Jhfjx} vertically, while \texttt{Jhfv} returns
-$I_{2m}$ for $m$ paired 2D features because sensor noise adds directly to the
-observation.
+For several matched points, \texttt{hf} stacks their expected readings and
+\texttt{Jhfx} stacks their Jacobians, using the map indices in
+\texttt{self.H}. \texttt{Jhfv} returns $I_{2m}$ for $m$ matched 2D points
+because the observation noise is additive.
 
 \subsection{Inverse observation model}
 
@@ -664,26 +659,233 @@ covariance of a world-projected landmark is approximated by
 \begin{equation}
     P_F\approx J_{gx}P_kJ_{gx}^T+J_{gv}R_jJ_{gv}^T.
 \end{equation}
-The provided \texttt{FEKFMBL} plotting code calls \texttt{g} and \texttt{Jgv}
-at the true simulator pose to display raw measurement ellipses in world
-coordinates, while the full $P_F$ expression is also what SLAM uses to
-initialize new landmarks in the map.
+We implement \texttt{g} by converting the reading and composing it with the
+robot pose:
+\begin{lstlisting}[caption={Inverse observation model: \texttt{g}.}]
+NxB = self.GetRobotPose(xk)
+BxFj_storage = self.Feature(self.o2s(BxFj))
+NxFj = NxB.boxplus(BxFj_storage)
+return NxFj
+\end{lstlisting}
+\texttt{Jgx} uses \texttt{J\_1boxplus}; \texttt{Jgv} multiplies
+\texttt{J\_2boxplus} by \texttt{J\_o2s}. The provided plotting code calls
+\texttt{g} and \texttt{Jgv} at the true simulator pose to display raw
+measurement ellipses in world coordinates. Those ellipses show the rotated
+sensor noise, without the pose contribution of the full $P_F$ expression.
 
-\subsection{Reading Cartesian features and handoff to Part III}
+\subsection{Reading Cartesian features}
 
 \texttt{Cartesian2DMapFeature} inherits the conversions and models above,
 overriding only \texttt{GetFeatures} to call
 \texttt{ReadCartesian2DFeature} on the simulated robot.
-Every 50 steps (\texttt{xy\_feature\_reading\_frequency}), it projects all map
-landmarks within 50~m (\texttt{xy\_max\_range}) into frame $B$ via
-$(\ominus{}^N\x_B)\boxplus{}^N\x_{F_j}$ and adds zero-mean Gaussian noise with
+\begin{lstlisting}[caption={\texttt{Cartesian2DMapFeature.GetFeatures}.}]
+zk, Rk = self.robot.ReadCartesian2DFeature()
+return zk, Rk
+\end{lstlisting}
+At each sensor reading, the simulator projects landmarks within 50~m into
+frame $B$ and adds zero-mean Gaussian noise with
 $R_{fc}=\operatorname{diag}(0.5^2,1.0^2)~\text{m}^2$.
-It returns the stacked 2D positions and a block-diagonal covariance matrix (since
-landmark errors are independent) without landmark indices, or
-\texttt{None, None} when no reading occurs or no features lie in range.
-Part~III will complete \texttt{FEKFMBL} to associate these anonymous
-observations with the map and fuse them with compass readings in the EKF
-update, so map-based localization runs are deferred until then.
+It returns the positions without map indices and a block-diagonal noise
+covariance, since the measurement noises are independent. If no reading
+is available, it returns \texttt{None, None}.
+
+\section{Part III: Map-Based EKF Localization}
+\label{sec:part3}
+
+We complete \texttt{FEKFMBL} to correct the pose using the known map.
+The sensor gives the position of each detected point relative to the robot,
+without identifying it. We first match these readings to map points, then
+use the matches in the EKF update. We keep the prediction from Part~I.
+
+\subsection{Filter iteration: \texttt{Localize}}
+
+\texttt{FEKFMBL.Localize} extends the iteration of \cref{sec:localize}.
+We predict the pose from the encoders, read the sensors and find the map
+point corresponding to each feature reading. We then put the accepted
+readings together and call the existing \texttt{EKF.Update}:
+\begin{lstlisting}[caption={Map-based localization iteration.}]
+uk, Qk = self.GetInput()
+xk_bar, Pk_bar = self.Prediction(uk, Qk, xk_1, Pk_1)
+zm, Rm, Hm, Vm = self.GetMeasurements()
+zf, Rf = self.GetFeatures()
+
+self.H = []
+if zf is not None and zf.size > 0:
+    self.H = self.DataAssociation(xk_bar, Pk_bar, zf, Rf)
+zk, Rk, Hk, Vk, znp, Rnp = self.StackMeasurementsAndFeatures(
+    zm, Rm, Hm, Vm, zf, Rf, self.H
+)
+
+if zk is not None and zk.size > 0:
+    xk, Pk = self.Update(zk, Rk, xk_bar, Pk_bar, Hk, Vk)
+else:
+    xk, Pk = xk_bar, Pk_bar
+    zk = None
+self.xk, self.Pk = xk, Pk
+self.PlotUncertainty(zf, Rf)
+self.Log(self.robot.xsk, xk, Pk, xk_bar, zk)
+return xk, Pk
+\end{lstlisting}
+We reset \texttt{self.H} each step to avoid reusing old matches. If there
+are no usable readings, we keep the prediction. Otherwise, we update the
+pose using the predicted covariance $\bar P_k$, then save the result.
+
+\subsection{Data association}
+
+For each map point, \texttt{DataAssociation} uses \texttt{hfj} to calculate
+where we expect to see it from the predicted pose. \texttt{Jhfjx} gives the
+Jacobian needed to calculate the uncertainty of that expected reading:
+\begin{equation}
+    h_j=h_{F_j}(\bar{\x}_k),\qquad
+    P_{h_j}=H_j\bar P_kH_j^T.
+    \label{eq:association-prediction}
+\end{equation}
+The map point is known, but its expected reading is uncertain because our
+pose is uncertain. We collect these predictions and their covariances in
+\texttt{hf} and \texttt{Phf}, then pass them to \texttt{ICNN} to choose the
+matches. ICNN compares each pair separately.
+
+To compare a reading $z_i$ with a candidate $j$, we take their difference
+and add the prediction and sensor-noise covariances:
+\begin{equation}
+    \nu_{ij}=z_i-h_j,\qquad S_{ij}=P_{h_j}+R_i.
+    \label{eq:association-innovation}
+\end{equation}
+Both readings are in the robot frame. We assume the prediction error and
+sensor noise are independent. \texttt{SquaredMahalanobisDistance} then
+measures how large the difference is relative to its uncertainty:
+\begin{equation}
+    D_{ij}^2=\nu_{ij}^TS_{ij}^{-1}\nu_{ij}.
+    \label{eq:mahalanobis}
+\end{equation}
+The same distance in metres is less surprising when uncertainty is large.
+The covariance also accounts for correlation between the coordinates.
+\begin{lstlisting}[caption={Distance and individual compatibility.}]
+# SquaredMahalanobisDistance
+nu_ij = zfi - hfj
+S_ij = Pfj + Rfi
+D2_ij = (nu_ij.T @ np.linalg.inv(S_ij) @ nu_ij).item()
+
+# IndividualCompatibility
+threshold = chi2.ppf(alpha, dof)
+isCompatible = D2_ij <= threshold
+\end{lstlisting}
+We reject a candidate if this distance is above the chi-square threshold.
+With two coordinates and \texttt{alpha=0.95}, \texttt{IndividualCompatibility}
+uses \texttt{chi2.ppf(0.95, 2)}, about $5.99$. This prevents us from choosing
+a point simply because it is the closest when all candidates fit badly.
+
+\subsection{Individual Compatibility Nearest Neighbour (ICNN)}
+
+For each reading, ICNN checks all map points and keeps the compatible one
+with the smallest distance. If none passes the test, it keeps
+\texttt{None}. The resulting list \texttt{H} has one entry per reading, in
+the same order as \texttt{zf}.
+
+We use \texttt{BlockArray} to extract each two-coordinate reading and its
+$2\times2$ covariance block: \texttt{zf[[i]]}, \texttt{Rf[[i,i]]},
+\texttt{hf[[j]]} and \texttt{Phf[[j,j]]}. The search for each observation is
+\begin{lstlisting}[caption={Candidate selection inside ICNN.}]
+nearest = None
+D2_min = np.inf
+for j in range(n_features):
+    hfj = hf[[j]]
+    Pfj = Phf[[j, j]]
+    D2_ij = self.SquaredMahalanobisDistance(hfj, Pfj, zfi, Rfi)
+    if self.IndividualCompatibility(D2_ij, dim, self.alpha):
+        if D2_ij < D2_min:
+            nearest = j
+            D2_min = D2_ij
+H.append(nearest)
+\end{lstlisting}
+We restart the search for each reading. Since ICNN treats readings
+separately, two of them can be matched to the same map point.
+
+\subsection{Combining the readings for the update}
+
+Once we have the matches, \texttt{SplitFeatures} keeps the readings that
+can be used in the update and leaves the unmatched ones out. For each
+accepted reading, it also takes its noise covariance and calculates the
+Jacobian of the matching point at the predicted pose.
+
+\texttt{StackMeasurementsAndFeatures} puts these feature readings ($z_p$)
+after the compass reading ($z_m$), with their matrices in the same order:
+\begin{equation}
+\begin{aligned}
+    z_k&=\begin{bmatrix}z_m\\z_p\end{bmatrix},&
+    H_k&=\begin{bmatrix}H_m\\H_p\end{bmatrix},\\
+    R_k&=\operatorname{blockdiag}(R_m,R_p),&
+    V_k&=\operatorname{blockdiag}(V_m,V_p).
+\end{aligned}
+    \label{eq:stack-observations}
+\end{equation}
+We use block-diagonal noise matrices because the sensor noises are
+independent. If only compass or features are available, we use that group
+alone. The feature noise is additive, so its Jacobian $V_p$ is an identity.
+
+\texttt{h} must predict the same readings in the same order, so the EKF can
+subtract each prediction from the corresponding measurement:
+\begin{equation}
+    h(\bar{\x}_k)=
+    \begin{bmatrix}h_m(\bar{\x}_k)\\h_f(\bar{\x}_k)\end{bmatrix}.
+\end{equation}
+\texttt{hm} calls the existing compass model through
+\texttt{super().h(xk)}, or returns an empty vector if there was no compass
+reading. \texttt{hf} predicts the matched feature readings. This lets us
+reuse the update of \cref{eq:update}.
+
+\subsection{Results without compass updates}
+\label{sec:part3-results}
+
+We run the Cartesian localization main for 5000 steps with the same
+motion and initial conditions as Part~I. Both runs use the six-point map
+and the feature sensor of Part~II, with no compass. We compare no feature
+updates against readings every 50 steps (5~s), using the animation and
+\texttt{PlotState} outputs of the main program.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.49\textwidth]{part3_trajectory_a.png}
+    \includegraphics[width=0.49\textwidth]{part3_trajectory_b.png}
+    \caption{Final animation frames from the main program, with no compass.
+    Left: no feature readings (case a). Right: feature readings every 50
+    steps (case b). The blue line is the estimated trajectory.}
+    \label{fig:part3-trajectories}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{part3_plotstate_a.png}
+    \caption{\texttt{PlotState} output without compass or feature updates.
+    Rows show $x$, $y$ and yaw (rad). Columns show the estimate and true
+    state, the estimation error with $\pm3\sigma$ bounds, and the error
+    histogram.}
+    \label{fig:part3-no-features}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{part3_plotstate_b.png}
+    \caption{\texttt{PlotState} output without compass, with feature
+    updates every 50 steps. The layout is the same as in
+    \cref{fig:part3-no-features}; each panel has its own vertical scale.}
+    \label{fig:part3-features}
+\end{figure}
+
+Without features, we only have encoder prediction. Heading error also
+changes the direction in which we add each displacement, so the estimated
+trajectory drifts away from the true path
+(\cref{fig:part3-trajectories}, left). The uncertainty grows throughout
+the run, especially in position (\cref{fig:part3-no-features}). This is the
+same prediction-only behaviour as the no-compass case of Part~I.
+
+With features every 50 steps, the filter makes 100 updates and follows the
+true path much more closely (\cref{fig:part3-trajectories}, right).
+Uncertainty grows between readings and drops at each update
+(\cref{fig:part3-features}). Seeing known points helps correct both where
+the robot is and which way it is facing, since both affect where those
+points should appear in its frame. These corrections limit the drift
+without a compass. The map stays fixed.
 
 \section{Implementation issues}
 \label{sec:issues}
@@ -698,35 +900,24 @@ update, so map-based localization runs are deferred until then.
     \texttt{LocalizationLoop} already advances it, \texttt{PlotState} read
     axis limits from the wrong subplot and left yaw errors unwrapped, and the
     class test block referenced \texttt{CartesianFeature} without importing it.
-    \item \texttt{Localization.\_\_init\_\_} forces
-    \texttt{visualizationInterval} to 20 (overriding the value configured in
-    the simulator) and does not call \texttt{super().\_\_init\_\_}, so
-    \texttt{GaussianFilter.\_\_init\_\_} never executes. This has no effect
-    because \texttt{LocalizationLoop} passes $\hat{\x}_0$ and $P_0$
-    explicitly.
-    \item In Part~II, the docstring of \texttt{CartesianFeature.J\_2boxplus}
-    writes $FJ_{2\oplus}$ without the trailing $F^T$, which would return a
-    $2\times3$ matrix instead of a $2\times2$ Jacobian for a 2D point; we
-    implemented $FJ_{2\oplus}F^T$.
-    \item The supplied \texttt{prpy} documentation lists
-    \texttt{ReadCartesian2DFeature} in
-    \texttt{DifferentialDriveSimulatedRobot}, and the constructor already
-    declares \texttt{xy\_feature\_reading\_frequency} and
-    \texttt{xy\_max\_range}, yet the method itself is missing from the starter
-    \texttt{PR\_LAB4} repository. We implemented it following the documented
-    return format.
+    \item We corrected the documented expression for
+    \texttt{CartesianFeature.J\_2boxplus} to $FJ_{2\oplus}F^T$, giving the
+    required $2\times2$ Jacobian.
+    \item \texttt{ReadCartesian2DFeature} was missing from the simulator.
+    We implemented it using the existing range and noise parameters.
+    \item We fixed the call to \texttt{GetRobotPoseCovariance} in the
+    feature plotting code and allowed \texttt{log\_z} to grow when the
+    number of observed points changes, leaving missing entries as
+    \texttt{NaN}.
 \end{itemize}
 
 \section{Conclusions}
 
-Extending dead reckoning with an EKF in Part~I provides a consistent
-uncertainty estimate and cuts position drift once compass updates are
-enabled. Without compass updates the heading error grows as a random walk and
-the position drifts far from the true path, whereas updating every step or
-every 10~s keeps the heading bounded and the position close to it, with the
-errors inside the $\pm3\sigma$ bounds in all cases. Part~II completes the coordinate
-conversions, pose-feature compounding, analytical Jacobians, and 2D feature
-sensor needed before adding data association and map updates in Part~III.
+The compass reduces heading error and position drift compared with pure
+dead reckoning. With the feature models of Part~II and ICNN association,
+the filter can also correct position and heading from the known map.
+Without compass or features the estimate drifts, while feature updates
+every 5~s keep it close to the true path in the tested run.
 
 \section*{Resources}
 
