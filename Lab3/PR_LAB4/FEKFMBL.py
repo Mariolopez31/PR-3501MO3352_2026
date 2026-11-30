@@ -1,8 +1,10 @@
 import scipy
+from scipy.stats import chi2
 from GFLocalization import *
 from MapFeature import *
 from EKF import *
 import math
+from blockarray import BlockArray
 
 class FEKFMBL(GFLocalization, MapFeature):
     """
@@ -92,8 +94,10 @@ class FEKFMBL(GFLocalization, MapFeature):
         :return: Squared Mahalanobis distance between the expected feature observation :math:`hf_j` and the feature observation :math:`z_{f_i}`
         """
 
-        # TODO: To be completed by the student
-
+        # TODO -> Completed
+        nu_ij = zfi - hfj       #innovation
+        S_ij = Pfj + Rfi        #uncertainty innovation
+        D2_ij = (nu_ij.T @ np.linalg.inv(S_ij) @ nu_ij).item()
         return D2_ij
 
     def IndividualCompatibility(self, D2_ij, dof, alpha):
@@ -105,8 +109,9 @@ class FEKFMBL(GFLocalization, MapFeature):
         :param alpha: confidence level
         :return: bolean value indicating if the Mahalanobis distance is smaller than the threshold defined by the confidence level
         """
-        # TODO: To be completed by the student
-
+        # TODO -> Completed
+        threshold = chi2.ppf(alpha, dof)        # dof=2, alpha=0.95 confidence level, threshold=~5.99
+        isCompatible = D2_ij <= threshold
         return isCompatible
 
     def ICNN(self, hf, Phf, zf, Rf, dim):
@@ -124,7 +129,38 @@ class FEKFMBL(GFLocalization, MapFeature):
         :return: The vector of asociation hypothesis H
         """
 
-        # TODO: To be completed by the student
+        # TODO -> Done
+        # BlockArray helps accesing individual elements in a more clear way.
+        hf = BlockArray(hf, dim)
+        Phf = BlockArray(Phf, dim)
+        zf = BlockArray(zf, dim)
+        Rf = BlockArray(Rf, dim)
+
+        n_features = hf.shape[0] // dim
+        n_observations = zf.shape[0] // dim
+        H = []
+
+        for i in range(n_observations):
+            zfi = zf[[i]]
+            Rfi = Rf[[i, i]]
+
+            nearest = None
+            D2_min = np.inf
+
+            for j in range(n_features):
+                hfj = hf[[j]]
+                Pfj = Phf[[j, j]]
+
+                D2_ij = self.SquaredMahalanobisDistance(
+                    hfj, Pfj, zfi, Rfi
+                )
+
+                if self.IndividualCompatibility(D2_ij, dim, self.alpha):
+                    if D2_ij < D2_min:
+                        nearest = j
+                        D2_min = D2_ij
+
+            H.append(nearest)
 
         return H
 
@@ -148,8 +184,19 @@ class FEKFMBL(GFLocalization, MapFeature):
         :return: The vector of asociation hypothesis H
         """
 
-        # TODO: To be completed by the student
+        # TODO -> Review
+        hf = np.zeros((0, 1))
+        Phf = np.zeros((0, 0))
 
+        for j in range(self.nf):
+            hfj = self.hfj(xk, j)
+            Hj = self.Jhfjx(xk, j)
+            Pfj = Hj @ Pk @ Hj.T
+
+            hf = np.vstack((hf, hfj))
+            Phf = scipy.linalg.block_diag(Phf, Pfj)
+
+        H = self.ICNN(hf, Phf, zf, Rf, self.zfi_dim)
         return H
 
     def Localize(self, xk_1, Pk_1):
@@ -199,7 +246,18 @@ class FEKFMBL(GFLocalization, MapFeature):
         :return: vector of joint measurement and feature observations :math:`z_k` and its covariance matrix :math:`R_k`
         """
 
-        # TODO: To be completed by the student
+        # TODO -> Completed
+        zp, Rp, Hp, Vp, znp, Rnp = self.SplitFeatures(zf, Rf, H)
+
+        if zm is None or zm.size == 0:
+            zk, Rk, Hk, Vk = zp, Rp, Hp, Vp
+        elif zp.size == 0:
+            zk, Rk, Hk, Vk = zm, Rm, Hm, Vm
+        else:
+            zk = np.vstack((zm, zp))
+            Rk = scipy.linalg.block_diag(Rm, Rp)
+            Hk = np.vstack((Hm, Hp))
+            Vk = scipy.linalg.block_diag(Vm, Vp)
 
         return zk, Rk, Hk, Vk, znp, Rnp
 
@@ -216,7 +274,31 @@ class FEKFMBL(GFLocalization, MapFeature):
         :param H: hypothesis of feature associations
         :return: vector of paired feature observations :math:`z_p`, covariance matrix of paired feature observations :math:`R_p`, vector of non-paired feature observations :math:`z_{np}`, covariance matrix of non-paired feature observations :math:`R_{np}`.
         """
-        # TODO: To be completed by the student
+        # TODO -> Completed
+        zp = np.zeros((0, 1))
+        Rp = np.zeros((0, 0))
+        Hp = np.zeros((0, self.xB_dim))
+        Vp = np.zeros((0, 0))
+        znp = np.zeros((0, 1))
+        Rnp = np.zeros((0, 0))
+
+        if zf is not None:
+            zf = BlockArray(zf, self.zfi_dim)
+            Rf = BlockArray(Rf, self.zfi_dim)
+
+            for i in range(len(H)):
+                Fj = H[i]
+                zfi = zf[[i]]
+                Rfi = Rf[[i, i]]
+
+                if Fj is not None:
+                    zp = np.vstack((zp, zfi))
+                    Rp = scipy.linalg.block_diag(Rp, Rfi)
+                    Hp = np.vstack((Hp, self.Jhfjx(self.xk_bar, Fj)))
+                    Vp = scipy.linalg.block_diag(Vp, np.eye(self.zfi_dim))
+                else:
+                    znp = np.vstack((znp, zfi))
+                    Rnp = scipy.linalg.block_diag(Rnp, Rfi)
 
         return zp, Rp, Hp, Vp, znp, Rnp
 
