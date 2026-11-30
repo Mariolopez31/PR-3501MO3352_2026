@@ -96,6 +96,7 @@
 \newcommand{\w}{\boldsymbol{w}}
 \newcommand{\z}{\boldsymbol{z}}
 \newcommand{\Jenc}{J_{\mathrm{enc}}}
+\newcommand{\Rrow}[1]{\hyperlink{row:R#1}{R#1}}  % enlace a la fila R#1 de la tabla del anexo
 
 \begin{document}
 
@@ -141,7 +142,7 @@ locally around the current estimate to propagate covariance.
 Each step of the filter comes
 down to transforming Gaussians with the rules collected in
 \cref{tab:gaussian-ops} (\cref{app:gaussian}); the text refers to its rows as
-R1--R6.
+\Rrow{1}--\Rrow{6}.
 
 \section{Part I: EKF Localization with Compass Updates}
 \label{sec:part1}
@@ -189,10 +190,9 @@ sensors. The dead-reckoning parent only provides the wheel parameters.
 \subsection{Filter iteration: \texttt{Localize}}
 \label{sec:localize}
 
-Step~1 of Part~I asks to complete
-\texttt{GFLocalization}, whose only empty method was \texttt{Localize}: one
-iteration of the filter. The given \texttt{LocalizationLoop} first moves the
-simulated robot and then calls it. We wrote it following its docstring:
+Step~1 of Part~I asks to complete \texttt{GFLocalization}, whose only empty
+method was \texttt{Localize}: one filter iteration, which the given loop calls
+after moving the simulated robot.
 \begin{lstlisting}[caption={\texttt{GFLocalization.Localize}.}]
 uk, Qk = self.GetInput()
 xk_bar, Pk_bar = self.Prediction(uk, Qk, xk_1, Pk_1)
@@ -206,88 +206,72 @@ self.PlotUncertainty(xk, Pk)
 self.Log(self.robot.xsk, xk, Pk, xk_bar, zk)
 return xk, Pk
 \end{lstlisting}
-The method does not know which robot or which filter it runs: it only calls
-methods that the other classes provide. When no compass reading is available,
-\texttt{GetMeasurements} returns \texttt{None} and the prediction is kept as the
-estimate. Because the robot moves before \texttt{Localize} is called, the
-encoders measure the motion that has just happened. The true pose is only
-passed to \texttt{Log} to compute the errors and never reaches the filter.
+\texttt{Localize} only calls methods of other classes, so it does not depend on
+the robot or the filter. Without a compass reading the prediction is kept.
+Since the robot moves first, the encoders read the motion just made, and the
+true pose only reaches \texttt{Log}. In Part~III, \texttt{FEKFMBL} overrides
+\texttt{Localize} with the same steps, adding feature reading, data association
+and stacking before the update.
 
 \subsection{EKF prediction and update}
 
-Step~2 asks to complete the \texttt{EKF} class, that is, its
-\texttt{Prediction} and \texttt{Update} methods. \texttt{Prediction}
-propagates the state mean through the
-nonlinear motion model with zero noise and maps the previous uncertainty
-forward via first-order linearization:
+Step~2 asks to complete the \texttt{Prediction} and \texttt{Update} methods of
+\texttt{EKF}, which are generic: they only call $f$, $h$ and their Jacobians.
+The prediction moves the mean with the motion model and the covariance with
+its Jacobians $A_k$ and $W_k$:
 \begin{equation}
     \bar{\x}_k=f(\hat{\x}_{k-1},\uu_k,\boldsymbol{0}),\qquad
     \bar{P}_k=A_kP_{k-1}A_k^T+W_kQ_kW_k^T.
     \label{eq:prediction}
 \end{equation}
-Here $A_k$ projects how errors in the previous pose propagate into the new
-pose, while $W_k$ transforms the input noise covariance $Q_k$ from body
-displacement coordinates into state space. After the linearization of
-\cref{sec:motion}, the prediction is a linear combination of two independent
-Gaussians (R4), which gives the closed form above.
-
-When a measurement $\z_k$ arrives, \texttt{Update} compares it against the
-expected reading $h(\bar{\x}_k)$ and weights the resulting innovation with the
-Kalman gain:
+\Cref{sec:motion} shows where these expressions come from once they are
+applied to our motion model: a Taylor expansion of $f$ and row \Rrow{4} of
+\cref{tab:gaussian-ops}, which gives the mean and covariance of a linear
+combination of two independent Gaussians,
+$A\x+B\boldsymbol{y}\sim\mathcal{N}(A\hat{\x}+B\hat{\boldsymbol{y}},\,AP_xA^T+BP_yB^T)$.
+The update
+weights the innovation with the Kalman gain:
 \begin{equation}
 \begin{gathered}
     K_k=\bar{P}_kH_k^T\left(H_k\bar{P}_kH_k^T+V_kR_kV_k^T\right)^{-1},\\
     \hat{\x}_k=\bar{\x}_k+K_k\left(\z_k-h(\bar{\x}_k)\right),\qquad
-    P_k=(I-K_kH_k)\bar{P}_k.
+    P_k=(I-K_kH_k)\bar{P}_k,
 \end{gathered}
     \label{eq:update}
 \end{equation}
-In this update, $H_k$ and $V_k$ are the Jacobians of the observation model
-with respect to the state and the sensor noise $R_k$. Higher predicted
-uncertainty $\bar{P}_k$ gives the measurement more weight through $K_k$, and a
-noisier sensor with larger $R_k$ makes the filter rely more on its prediction.
-This is the product of the predicted Gaussian and the measurement Gaussian
-(R6), that is, Bayes' rule.
-Our \texttt{EKF.Update} computes $P_k$ using the standard $(I-K_kH_k)\bar{P}_k$
-form above.
+where $H_k$ and $V_k$ are the Jacobians of the observation model with respect
+to the state and the sensor noise. It is the product of the predicted and the
+measurement Gaussians (\Rrow{6}), that is, Bayes' rule: the larger
+$\bar{P}_k$ is compared to $R_k$, the more the measurement is trusted.
 
 \subsection{Encoder displacement input}
 \label{sec:input}
 
-Step~3 asks to complete the robot-specific class
-\texttt{EKF\_3DOFDifferentialDriveInputDisplacement}: \texttt{GetInput},
-\texttt{f}, \texttt{Jfx} and \texttt{Jfw} for the prediction (this subsection
-and \cref{sec:motion}) and \texttt{GetMeasurements} and \texttt{h} for the
-update (\cref{sec:compass}).
-\texttt{GetInput} reads the wheel encoder pulses $\z_{s,k}=[n_L\;n_R]^T$
-counted over the last step, which carry independent Gaussian noise
-$R_e=\operatorname{diag}(22^2,22^2)$~pulses$^2$. Unlike a velocity-based
-formulation that divides by $\Delta t$, here we keep the step displacement
-directly in the body frame so the motion model does not multiply by $\Delta t$
-again. Because the pulse-to-displacement conversion is linear, we write it as a
-single matrix $\Jenc$:
+Step~3 asks to complete the robot-specific class: \texttt{GetInput},
+\texttt{f}, \texttt{Jfx} and \texttt{Jfw} for the prediction, and
+\texttt{GetMeasurements} and \texttt{h} for the update (\cref{sec:compass}).
+\texttt{GetInput} reads the pulses $\z_{s,k}=[n_L\;n_R]^T$ of the last step and
+their covariance $R_e=\operatorname{diag}(22^2,22^2)$~pulses$^2$ from the
+simulated encoders, \lstinline{zsk, Re = self.robot.ReadEncoders()}, and
+already converts them into the body displacement. In this way $f$ and its Jacobians
+work directly with distances, and the conversion is not repeated in each of
+them. It returns the displacement and its covariance:
+\begin{lstlisting}[caption={End of \texttt{GetInput}.}]
+uk = J_enc @ zsk
+Qk = J_enc @ Re @ J_enc.T
+return uk, Qk
+\end{lstlisting}
+The conversion is linear, so \Rrow{3} gives this exact mean and covariance,
+\cref{eq:input}:
 \begin{equation}
-    \uu_k=
-    \begin{bmatrix} d\\0\\\Delta\psi \end{bmatrix}
-    =\Jenc\,\z_{s,k},\qquad
-    \Jenc=\kappa
-    \begin{bmatrix} 1/2 & 1/2\\ 0 & 0\\ -1/b & 1/b \end{bmatrix},\qquad
-    \kappa=\frac{2\pi R}{N_p},
+    \uu_k=\begin{bmatrix} d\\0\\\Delta\psi \end{bmatrix}=\Jenc\,\z_{s,k},\qquad
+    Q_k=\Jenc R_e\Jenc^T,\qquad
+    \Jenc=\frac{2\pi R}{N_p}
+    \begin{bmatrix} 1/2 & 1/2\\ 0 & 0\\ -1/b & 1/b \end{bmatrix},
     \label{eq:input}
 \end{equation}
-where $R=0.1$~m is the wheel radius, $b=0.5$~m is the wheel separation, and
-$N_p=4096$ is the number of pulses per revolution. The average of both wheels
-gives the forward step $d$, and their difference divided by $b$ gives the yaw
-increment $\Delta\psi$, while the lateral entry stays zero under the
-differential-drive constraint. Since $\Jenc$ is linear, R3 (with no constant
-term) gives the exact input noise covariance
-\begin{equation}
-    Q_k=\Jenc R_e\Jenc^T.
-    \label{eq:qk}
-\end{equation}
-With these robot parameters, 22 pulses of encoder noise translate to
-$\sigma_d\approx2.4$~mm and $\sigma_{\Delta\psi}\approx0.55^\circ$ per step,
-and the middle row and column of $Q_k$ remain zero.
+where $R$ is the wheel radius, $b$ the wheel separation and $N_p$ the number of
+pulses per wheel revolution.
 
 \subsection{Motion model and Jacobians}
 \label{sec:motion}
@@ -308,7 +292,7 @@ independent of the prior pose error:
 % [CAMBIO] Recuperada la expansion de Taylor, el por que de que la media sea
 % f evaluada en la media anterior y la referencia a la fila R4 del anexo.
 % Se habian perdido al reescribir el informe.
-Because of $\cos\psi$ and $\sin\psi$, $f$ is not linear and R4 cannot be
+Because of $\cos\psi$ and $\sin\psi$, $f$ is not linear and \Rrow{4} cannot be
 applied directly. The EKF uses its first-order Taylor expansion around the
 previous estimate and zero noise:
 \begin{equation}
@@ -317,10 +301,10 @@ previous estimate and zero noise:
     +A_k(\x_{k-1}-\hat{\x}_{k-1})+W_k\w_k.
     \label{eq:taylor}
 \end{equation}
-This has the form $A\x+B\boldsymbol{y}$ of R4, with
+This has the form $A\x+B\boldsymbol{y}$ of \Rrow{4}, with
 $\x_{k-1}\sim\mathcal{N}(\hat{\x}_{k-1},P_{k-1})$ and
 $\w_k\sim\mathcal{N}(\boldsymbol{0},Q_k)$. Since the two are independent, the
-cross terms of R4 vanish and \cref{eq:prediction} follows; the linear terms
+cross terms of \Rrow{4} vanish and \cref{eq:prediction} follows; the linear terms
 have zero mean, so the predicted mean is $f$ evaluated at the previous mean.
 Differentiating each row of \cref{eq:motion} and setting
 $\w_k=\boldsymbol{0}$ gives the two Jacobians:
@@ -335,44 +319,53 @@ $\w_k=\boldsymbol{0}$ gives the two Jacobians:
 \end{aligned}
     \label{eq:jacobians}
 \end{equation}
-Geometrically, $W_k$ rotates the local displacement noise into world
-coordinates, while the third column of $A_k$ maps any heading mistake into a
-lateral position shift proportional to $d$:
-% [CAMBIO] Recuperado el ejemplo numerico del brazo de palanca.
-with $\hat\psi_{k-1}=0$ and
-$d=5$~cm, a heading error of 1~rad moves the predicted $y$ by 5~cm. That lever
-arm is what builds
-heading-position correlations inside $\bar{P}_k$ over repeated prediction
-steps. In the implementation, \texttt{f}, \texttt{Jfx}, and \texttt{Jfw} call
-\texttt{oplus}, \texttt{J\_1oplus}, and \texttt{J\_2oplus} on \texttt{Pose3D}.
+Since $f=\x_{k-1}\opluspose(\uu_k+\w_k)$, these are the Jacobians of $\oplus$
+with respect to its first and second pose. The general $J_{1\oplus}$ given in
+\texttt{Pose3D} has third column
+$[-x_C\sin\psi-y_C\cos\psi,\;x_C\cos\psi-y_C\sin\psi,\;1]^T$; with the
+displacement as second pose ($x_C=d$, $y_C=0$) it reduces to $A_k$.
+The third column of $A_k$ is a lever arm: a heading error turns into a lateral
+position error proportional to $d$. This creates the heading--position
+correlations in $\bar{P}_k$ that let the compass also correct the position
+(\cref{sec:compass}). The three methods are one line each, using the Jacobians
+of $\oplus$ that we implemented in \texttt{Pose3D}:
+\begin{lstlisting}[caption={Motion model and its Jacobians.}]
+def f(self, xk_1, uk):
+    return Pose3D(xk_1).oplus(uk)
+
+def Jfx(self, xk_1):
+    return Pose3D(xk_1).J_1oplus(self.uk)
+
+def Jfw(self, xk_1):
+    return Pose3D(xk_1).J_2oplus()
+\end{lstlisting}
+\texttt{J\_1oplus} needs the displacement as well as the previous heading,
+because the lever arm depends on $d$; \texttt{J\_2oplus} only needs the
+heading.
 
 \subsection{Compass observation model}
 \label{sec:compass}
 
-The compass measures world yaw directly with additive Gaussian noise of
-standard deviation $\sigma_c=5^\circ$:
+The compass measures the heading with additive Gaussian noise,
+$z_k=h(\x_k,v_k)=\psi_k+v_k=[0\;0\;1]\,\x_k+v_k$ with
+$R_k=\sigma_c^2=(5^\circ)^2$. Differentiating $h$ with respect to the state and
+to the noise gives
 \begin{equation}
-    z_k=h(\x_k,v_k)=\psi_k+v_k=
-    \begin{bmatrix}0&0&1\end{bmatrix}\x_k+v_k,\qquad
-    H_k=\begin{bmatrix}0&0&1\end{bmatrix},\quad V_k=1,\quad R_k=\sigma_c^2.
+    H_k=\frac{\partial h}{\partial\x_k}=\begin{bmatrix}0&0&1\end{bmatrix},\qquad
+    V_k=\frac{\partial h}{\partial v_k}=1.
     \label{eq:compass}
 \end{equation}
-Because this model is linear, $H_k$ and $V_k$ are constant ($H_k$ selects the
-third state component, and $V_k=1$ passes the scalar noise straight through).
-All angles and variances inside the filter stay in radians and are converted to
-degrees only in plots and tables. In \texttt{GetMeasurements}, we return
-\texttt{None} unless the step counter is a multiple of
-\texttt{yaw\_reading\_frequency}; when a reading arrives, we shift it by
-multiples of $2\pi$ to lie closest to $\bar{\psi}_k$ so crossing $\pm\pi$
-cannot create a spurious $2\pi$ innovation jump.
-
-Even though the compass does not measure $x$ or $y$, its updates still pull
-the position estimate back toward the true trajectory. Because
-$H_k=[0\;0\;1]$, the product $\bar{P}_kH_k^T$ selects the third column of
-$\bar{P}_k$, whose first two entries are the covariances $\bar{P}_{x\psi}$ and
-$\bar{P}_{y\psi}$ built during motion prediction. Whenever those correlations
-are nonzero, the Kalman gain distributes part of the heading innovation into
-$x$ and $y$ as well.
+The model is linear, so both are exact and constant and are written directly
+in \texttt{GetMeasurements}, which returns them only every
+\texttt{yaw\_reading\_frequency} steps and \texttt{None} otherwise, together
+with the reading $z_k$ and its variance $R_k$ given by the simulated compass.
+\texttt{h} is the expected measurement: the reading the compass would give at
+the predicted pose without noise, which is just the predicted heading
+$\bar\psi_k$, so it returns the third component of the state,
+\lstinline{return xk[2:3, :]}. The update compares it
+with the actual reading through the innovation $z_k-\bar\psi_k$. Thanks to the
+heading--position correlations of \cref{sec:motion}, this update also corrects
+$x$ and $y$.
 
 \subsection{Results}
 \label{sec:results}
@@ -696,9 +689,9 @@ contains the lab code.
 \section{Gaussian Transformations}
 \label{app:gaussian}
 
-\Cref{tab:gaussian-ops} collects the operations on Gaussian variables. R1--R4
+\Cref{tab:gaussian-ops} collects the operations on Gaussian variables. \Rrow{1}--\Rrow{4}
 give the result of a linear
-transformation and R5--R6 the product of two Gaussian densities, which is the
+transformation and \Rrow{5}--\Rrow{6} the product of two Gaussian densities, which is the
 operation behind Bayes' rule. All cross covariances $P_{xy}$ vanish when the
 variables are independent.
 
@@ -711,20 +704,20 @@ variables are independent.
         \toprule
         Row & Operation $\;\Rightarrow\;$ result\\
         \midrule
-        R1 & $x\sim\mathcal{N}(\hat x,\sigma_x^2)$,\; $y=ax+b$
+        \hypertarget{row:R1}{R1} & $x\sim\mathcal{N}(\hat x,\sigma_x^2)$,\; $y=ax+b$
         $\;\Rightarrow\; y\sim\mathcal{N}\left(a\hat x+b,\;a^2\sigma_x^2\right)$\\
-        R2 & $x,y$ scalar Gaussians,\; $z=ax+by$\\
+        \hypertarget{row:R2}{R2} & $x,y$ scalar Gaussians,\; $z=ax+by$\\
         & $\;\Rightarrow\; z\sim\mathcal{N}\left(a\hat x+b\hat y,\;a^2\sigma_x^2+2ab\,\sigma_{xy}+b^2\sigma_y^2\right)$\\
-        R3 & $\x\sim\mathcal{N}(\hat{\x},P_x)$,\; $\boldsymbol{y}=A\x+\boldsymbol{b}$
+        \hypertarget{row:R3}{R3} & $\x\sim\mathcal{N}(\hat{\x},P_x)$,\; $\boldsymbol{y}=A\x+\boldsymbol{b}$
         $\;\Rightarrow\; \boldsymbol{y}\sim\mathcal{N}\left(A\hat{\x}+\boldsymbol{b},\;AP_xA^T\right)$\\
-        R4 & $\x,\boldsymbol{y}$ Gaussian vectors,\; $\z=A\x+B\boldsymbol{y}$\\
+        \hypertarget{row:R4}{R4} & $\x,\boldsymbol{y}$ Gaussian vectors,\; $\z=A\x+B\boldsymbol{y}$\\
         & $\;\Rightarrow\; \z\sim\mathcal{N}\left(A\hat{\x}+B\hat{\boldsymbol{y}},\;
         AP_xA^T+AP_{xy}B^T+BP_{yx}A^T+BP_yB^T\right)$\\
         \midrule
-        R5 & product of $\mathcal{N}(\hat x,\sigma_x^2)$ and $\mathcal{N}(\hat y,\sigma_y^2)$\\
+        \hypertarget{row:R5}{R5} & product of $\mathcal{N}(\hat x,\sigma_x^2)$ and $\mathcal{N}(\hat y,\sigma_y^2)$\\
         & $\;\Rightarrow\; \mathcal{N}\left(\dfrac{\sigma_y^2\hat x+\sigma_x^2\hat y}{\sigma_x^2+\sigma_y^2},\;
         \left(\sigma_x^{-2}+\sigma_y^{-2}\right)^{-1}\right)$\\
-        R6 & product of $\mathcal{N}(\hat{\x},P_x)$ and $\mathcal{N}(\hat{\boldsymbol{y}},P_y)$\\
+        \hypertarget{row:R6}{R6} & product of $\mathcal{N}(\hat{\x},P_x)$ and $\mathcal{N}(\hat{\boldsymbol{y}},P_y)$\\
         & $\;\Rightarrow\; \mathcal{N}\left(P_y(P_x+P_y)^{-1}\hat{\x}+P_x(P_x+P_y)^{-1}\hat{\boldsymbol{y}},\;
         \left(P_x^{-1}+P_y^{-1}\right)^{-1}\right)$\\
         \bottomrule
@@ -733,11 +726,11 @@ variables are independent.
 
 How each row is used in Part I:
 \begin{itemize}[nosep]
-    \item \textbf{R3}, exact: encoder pulses to displacement,
-    \cref{eq:input,eq:qk}.
-    \item \textbf{R4} after the Taylor expansion \cref{eq:taylor}: the
+    \item \textbf{\Rrow{3}}, exact: encoder pulses to displacement,
+    \cref{eq:input}.
+    \item \textbf{\Rrow{4}} after the Taylor expansion \cref{eq:taylor}: the
     prediction \cref{eq:prediction}, with $A=A_k$, $B=W_k$ and $P_{xy}=0$.
-    \item \textbf{R6}: the update \cref{eq:update}. The Kalman gain form is R6
+    \item \textbf{\Rrow{6}}: the update \cref{eq:update}. The Kalman gain form is \Rrow{6}
     written for a measurement that observes the state through $H_k$; with
     $H_k=I$ and $V_k=I$ both give the same mean and covariance.
 \end{itemize}

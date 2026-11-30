@@ -1,5 +1,5 @@
 # Fdb version 3
-["pdflatex"] 1796065567 "main.tex" "main.pdf" "main" 1796065569
+["pdflatex"] 1796067306 "main.tex" "main.pdf" "main" 1796067308
   "/etc/texmf/web2c/texmf.cnf" 1779395978 475 c0e671620eb5563b2130f56340a5fde8 ""
   "/usr/share/texlive/texmf-dist/fonts/map/fontname/texfonts.map" 1577235249 3524 cb3e574dea2d1052e39280babc910dc8 ""
   "/usr/share/texlive/texmf-dist/fonts/tfm/jknappen/ec/ecrm1200.tfm" 1136768653 3584 f80ddd985bd00e29e9a6047ebd9d4781 ""
@@ -229,9 +229,9 @@
   "figures//part1_errors.png" 1796063215 365971 aa6df389dd61708be177a61bc8c0dbe0 ""
   "figures//part1_trajectories.png" 1796063215 192717 5b7aafb9f44b16974902ef15cc43198f ""
   "figures//udglogo.png" 1796063215 81627 5521887669936cd94e509e6160a91544 ""
-  "main.aux" 1796065569 8847 6d1dbb4996ebdbca09b2a25ec74c1176 "pdflatex"
-  "main.out" 1796065569 3525 2b5419f82aea5588467b41b19ffed3ab "pdflatex"
-  "main.tex" 1796065565 34048 e84e16a66bd8aa54c2a25ceaf636b9ae ""
+  "main.aux" 1796067308 8989 2b63a442667d2624c6fc15e6c2c4f65f "pdflatex"
+  "main.out" 1796067308 3525 2b5419f82aea5588467b41b19ffed3ab "pdflatex"
+  "main.tex" 1796067306 33674 da02976ab0a70c3f74868db658c237f1 ""
   (generated)
   "main.aux"
   "main.log"
